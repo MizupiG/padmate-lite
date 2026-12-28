@@ -1,0 +1,80 @@
+use padmate_lite::engine::{WheelHud, WheelStickHud};
+use padmate_lite::radial::RadialHud;
+use std::time::{Duration, Instant};
+
+fn stick(eight: bool) -> WheelStickHud {
+    if eight {
+        WheelStickHud {
+            open: true,
+            dirs: [true, false, false, false, false, false, false, false],
+            labels: [
+                "LCtrl+Z".into(),
+                "Space".into(),
+                "Tab".into(),
+                "F13".into(),
+                "Q".into(),
+                String::new(),
+                "Shift+F1".into(),
+                "Num5".into(),
+            ],
+        }
+    } else {
+        WheelStickHud {
+            open: true,
+            dirs: [true, false, false, false, false, false, false, false],
+            labels: [
+                "LCtrl+Z".into(),
+                "Space".into(),
+                "Tab".into(),
+                "F13".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+        }
+    }
+}
+
+fn main() {
+    let mode = std::env::args().nth(1).unwrap_or_else(|| "left".into());
+    let mut hud = WheelHud {
+        open: true,
+        function_label: "Start".into(),
+        sticks: [WheelStickHud::default(), WheelStickHud::default()],
+    };
+    match mode.as_str() {
+        "right" => hud.sticks[1] = stick(false),
+        "eight" => hud.sticks[0] = stick(true),
+        "both" => {
+            hud.sticks[0] = stick(false);
+            hud.sticks[1] = stick(false);
+        }
+        "names" => {
+            let mut s = stick(false);
+            s.labels = [
+                "撤销".into(),
+                "播放".into(),
+                "音量+".into(),
+                "全屏".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ];
+            hud.sticks[0] = s;
+        }
+        "idle" => {
+            let mut s = stick(false);
+            s.dirs = [false; 8];
+            hud.sticks[0] = s;
+        }
+        _ => hud.sticks[0] = stick(false),
+    }
+    let mut view = RadialHud::new().expect("radial HUD");
+    let end = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < end {
+        view.update(&hud);
+        std::thread::sleep(Duration::from_millis(120));
+    }
+}

@@ -1,0 +1,1716 @@
+//! The mapping engine: gesture state machine, layer stack, function set and
+//! analog direction/knob processing. It is pure Rust: it only sees a
+//! RawController snapshot and a millisecond clock, so tests need no Windows.
+
+use crate::keys::{default_mode, Chord, KeyMode};
+use crate::output::{Output, RawSink};
+use crate::profile::{
+    control_label, AnalogInfo, StickMode, Timing, CONTROLS, WHEEL_DIAGONAL_DIRS,
+};
+use serde_json::Value;
+use std::collections::HashMap;
+
+pub const N: usize = 36;
+
+/// Parsed form of a padmate profile, ready for per-frame lookups.
+#[derive(Clone)]
+pub struct RuntimeProfile {
+    pub name: String,
+    pub timing: Timing,
+    pub analog: [AnalogInfo; 2],
+    pub base: HashMap<String, Binding>,
+    pub common: HashMap<String, Binding>,
+    pub function_set: HashMap<String, Binding>,
+    pub layers: HashMap<String, HashMap<String, Binding>>,
+    pub function_key: String,
+    pub function_idx: Option<usize>,
+    pub warnings: Vec<String>,
+}
+
+impl RuntimeProfile {
+    pub fn from_value(value: &Value, function_key: &str) -> Self {
+        let timing = crate::profile::timing_from_value(value);
+        let analog = [
+            crate::profile::analog_info(value, "ls"),
+            crate::profile::analog_info(value, "rs"),
+        ];
+        let layers_val = value.get("layers").and_then(|x| x.as_object());
+        let base = parse_map(layers_val.and_then(|m| m.get("base")));
+        let common = match value.get("common") {
+            Some(c) if c.is_object() => parse_map(Some(c)),
+            _ => parse_map(layers_val.and_then(|m| m.get("common"))),
+        };
+        let mut layers = HashMap::new();
+        if let Some(map) = layers_val {
+            for (name, layer) in map {
+                if name == "base" || name == "common" {
+                    continue;
+                }
+                layers.insert(name.clone(), parse_map(Some(layer)));
+            }
+        }
+        let function_set = parse_map(value.get("functionSet"));
+        let function_idx = CONTROLS.iter().position(|c| *c == function_key);
+        let mut warnings = Vec::new();
+        let mut check = |bindings: &HashMap<String, Binding>, place: &str| {
+            for (control, b) in bindings {
+            for action in [b.press.as_ref(), b.tap.as_ref(), b.hold.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                    if let Action::Unsupported(what) = action {
+                        warnings.push(format!("{place}/{control}: 不支持的动作 {what}"));
+                    }
+                }
+            }
+        };
+        check(&base, "base");
+        check(&function_set, "functionSet");
+        for (name, layer) in &layers {
+            check(layer, name);
+        }
+        let name = value
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or("default")
+            .to_string();
+        Self {
+            name,
+            timing,
+            analog,
+            base,
+            common,
+            function_set,
+            layers,
+            function_key: function_key.to_string(),
+            function_idx,
+            warnings,
+        }
+    }
+}
+
+/// Physical controller snapshot. Sticks are -1..1 with +y = up; triggers 0..1.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RawController {
+    pub buttons: u16,
+    pub lt: f32,
+    pub rt: f32,
+    pub ls: [f32; 2],
+    pub rs: [f32; 2],
+}
+
+pub const XI_DPAD_UP: u16 = 0x0001;
+pub const XI_DPAD_DOWN: u16 = 0x0002;
+pub const XI_DPAD_LEFT: u16 = 0x0004;
+pub const XI_DPAD_RIGHT: u16 = 0x0008;
+pub const XI_START: u16 = 0x0010;
+pub const XI_BACK: u16 = 0x0020;
+pub const XI_LEFT_THUMB: u16 = 0x0040;
+pub const XI_RIGHT_THUMB: u16 = 0x0080;
+pub const XI_LEFT_SHOULDER: u16 = 0x0100;
+pub const XI_RIGHT_SHOULDER: u16 = 0x0200;
+pub const XI_A: u16 = 0x1000;
+pub const XI_B: u16 = 0x2000;
+pub const XI_X: u16 = 0x4000;
+pub const XI_Y: u16 = 0x8000;
+
+#[derive(Clone, Debug)]
+pub struct KeysAction {
+    pub chords: Vec<Chord>,
+    /// None means the padmate default: modifiers-only / Space / mouse => hold.
+    pub mode: Option<KeyMode>,
+    pub raw: String,
+}
+
+impl KeysAction {
+    pub fn effective_mode(&self, chord: &Chord) -> KeyMode {
+        self.mode.unwrap_or_else(|| default_mode(chord))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    Keys(KeysAction),
+    Layer { layer: String, op: Op },
+    Unsupported(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Press,
+    Hold,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Binding {
+    pub block: bool,
+    pub press: Option<Action>,
+    /// Action for a short press: runs on release when the control was released
+    /// before the hold threshold. When a binding has both tap and hold, the
+    /// hold is committed after holdMs; otherwise hold starts on the down edge,
+    /// matching padmate's gesture state machine.
+    pub tap: Option<Action>,
+    pub hold: Option<Action>,
+    pub label: String,
+}
+
+/// One stick's shortcut slots, ready to paint in the radial HUD. The order is
+/// the engine's direction order: up, down, left, right, up-left, up-right,
+/// down-left, down-right.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WheelStickHud {
+    pub open: bool,
+    pub dirs: [bool; 8],
+    pub labels: [String; 8],
+}
+
+/// Snapshot of the radial menu while a function key or a wheel layer is open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WheelHud {
+    pub open: bool,
+    pub function_label: String,
+    pub sticks: [WheelStickHud; 2],
+}
+
+/// If `idx` is one of the eight direction controls of a stick, return
+/// `(stick, direction)`.
+fn wheel_dir_of(idx: usize) -> Option<(usize, usize)> {
+    match idx {
+        16..=23 => Some((0, idx - 16)),
+        26..=33 => Some((1, idx - 26)),
+        _ => None,
+    }
+}
+
+fn parse_action(v: &Value) -> Option<Action> {
+    if !v.is_object() {
+        return None;
+    }
+    let ty = v.get("type").and_then(|x| x.as_str()).unwrap_or("");
+    match ty {
+        "keys" => {
+            let keys = &v["keys"];
+            let mut chords = Vec::new();
+            let mut raw = String::new();
+            let mut unsupported = false;
+            if let Some(s) = keys.as_str() {
+                raw = s.to_string();
+                match crate::keys::parse_chord(s) {
+                    Ok(c) => chords.push(c),
+                    Err(_) => unsupported = true,
+                }
+            } else if keys.is_array() {
+                // padmate allows a list of chords (a quick sequence). We keep
+                // the first one for display/use; the rest is noted as unsupported.
+                unsupported = true;
+            }
+            let mode = match v.get("mode").and_then(|x| x.as_str()) {
+                Some("tap") => Some(KeyMode::Tap),
+                Some("hold") => Some(KeyMode::Hold),
+                _ => None,
+            };
+            if unsupported || chords.is_empty() {
+                Some(Action::Unsupported(format!("keys:{raw}")))
+            } else {
+                Some(Action::Keys(KeysAction {
+                    chords,
+                    mode,
+                    raw: raw.clone(),
+                }))
+            }
+        }
+        "layer" => {
+            let layer = v.get("layer").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let op = if v.get("op").and_then(|x| x.as_str()) == Some("hold") {
+                Op::Hold
+            } else {
+                Op::Press
+            };
+            Some(Action::Layer { layer, op })
+        }
+        other => Some(Action::Unsupported(other.to_string())),
+    }
+}
+
+impl Binding {
+    pub fn from_value(v: &Value) -> Self {
+        let mut b = Binding::default();
+        if !v.is_object() {
+            return b;
+        }
+        b.block = v.get("block").and_then(|x| x.as_bool()).unwrap_or(false);
+        b.label = v.get("label").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if let Some(p) = v.get("press") {
+            b.press = parse_action(p);
+        }
+        if let Some(t) = v.get("tap") {
+            b.tap = parse_action(t);
+        }
+        if let Some(h) = v.get("hold") {
+            b.hold = parse_action(h);
+        }
+        b
+    }
+}
+
+fn parse_map(v: Option<&Value>) -> HashMap<String, Binding> {
+    let mut out = HashMap::new();
+    if let Some(map) = v.and_then(|x| x.as_object()) {
+        for (control, binding) in map {
+            if control == "color" {
+                continue;
+            }
+            if binding.is_object() {
+                out.insert(control.clone(), Binding::from_value(binding));
+            }
+        }
+    }
+    out
+}
+
+/// Summary shown in the flat list UI.
+#[derive(Clone, Debug, Default)]
+pub struct FlatBinding {
+    pub keys: String,
+    pub mode: Option<KeyMode>,
+    pub unsupported: bool,
+    pub label: String,
+}
+
+/// Parse the press action of a raw binding for display in the flat list.
+pub fn flat_binding(binding: Option<&Value>, _timing: &Timing) -> FlatBinding {
+    let Some(v) = binding else {
+        return FlatBinding::default();
+    };
+    let mut out = FlatBinding::default();
+    out.label = v.get("label").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let parsed = Binding::from_value(v);
+    if let Some(action) = parsed.press.as_ref().or(parsed.tap.as_ref()).or(parsed.hold.as_ref()) {
+        match action {
+            Action::Keys(ka) => {
+                if let Some(c) = ka.chords.first() {
+                    out.mode = Some(ka.effective_mode(c));
+                }
+                out.keys = ka.raw.clone();
+            }
+            Action::Layer { layer, .. } => {
+                out.keys = format!("层:{layer}");
+            }
+            Action::Unsupported(_) => {
+                out.unsupported = true;
+                out.keys = "不支持的映射".to_string();
+            }
+        }
+    }
+    out
+}
+
+#[derive(Clone)]
+struct LayerEntry {
+    layer: String,
+    owner: usize,
+    /// true = opened by the owner's hold gesture, false = its press gesture.
+    from_hold: bool,
+}
+
+#[derive(Clone, Default)]
+struct Gesture {
+    press_held: Option<Chord>,
+    press_layer: bool,
+    /// Tap action waiting for release. Cleared when a pending hold commits.
+    tap_pending: Option<Action>,
+    hold_pending: Option<(u64, Action)>,
+    hold_held: Option<Chord>,
+    hold_layer: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct StickRuntime {
+    /// Direction indices [up,down,left,right,upleft,upright,downleft,downright]
+    /// of the last evaluation, kept for angle hysteresis.
+    dirs: [bool; 8],
+    knob_on: bool,
+    knob_ref: f64,
+    knob_ticks: i32,
+    knob_next: u64,
+}
+
+pub struct Engine {
+    pub profile: RuntimeProfile,
+    pub output: Output,
+    prev: [bool; N],
+    gestures: [Gesture; N],
+    layers: Vec<LayerEntry>,
+    sticks: [StickRuntime; 2],
+    trigger_on: [bool; 2],
+    function_held: bool,
+    /// Whether the function key was held on the previous tick. Releasing it
+    /// fires the chosen wheel direction and closes the menu.
+    function_was_held: bool,
+    /// Direction index selected while the function key holds the wheel open.
+    wheel_choice: [Option<usize>; 2],
+    /// Stick that claimed the current function-key hold. The other stick is
+    /// ignored until the menu closes, so both sticks cannot fire at once.
+    wheel_stick: Option<usize>,
+    /// True after a radial slot fired; the rest of this function-key hold is
+    /// ignored until the key is released and pressed again.
+    wheel_closed: bool,
+    /// Clockwise controller rotation in degrees, applied to wheel readings.
+    wheel_rotation: i32,
+    /// When false, the function key is an ordinary control and the radial
+    /// layers/HUD are never opened.
+    wheel_enabled: bool,
+    suspended: bool,
+}
+
+fn slot_action(binding: &Binding, slot: Slot) -> Option<&Action> {
+    match slot {
+        Slot::Press => binding.press.as_ref(),
+        Slot::Tap => binding.tap.as_ref(),
+        Slot::Hold => binding.hold.as_ref(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slot {
+    Press,
+    Tap,
+    Hold,
+}
+
+fn lookup<'a>(
+    rt: &'a RuntimeProfile,
+    layers: &[LayerEntry],
+    function_held: bool,
+    control: &str,
+    slot: Slot,
+) -> Option<&'a Action> {
+    // Holding the function key opens the radial wheels. It takes over only
+    // the two sticks' direction controls; the rest of the pad keeps its
+    // ordinary bindings. A wheel layer defines all eight directions (empty
+    // ones as {block:true}), so a missing entry is blocked too.
+    if function_held {
+        let wheel_layer = if control.starts_with("ls.") {
+            Some("__wheel_ls")
+        } else if control.starts_with("rs.") {
+            Some("__wheel_rs")
+        } else {
+            None
+        };
+        if let Some(layer) = wheel_layer {
+            return rt
+                .layers
+                .get(layer)
+                .and_then(|map| map.get(control))
+                .and_then(|binding| slot_action(binding, slot));
+        }
+    }
+    for entry in layers.iter().rev() {
+        if let Some(map) = rt.layers.get(&entry.layer) {
+            if let Some(b) = map.get(control) {
+                return slot_action(b, slot);
+            }
+        }
+    }
+    if let Some(b) = rt.base.get(control) {
+        return slot_action(b, slot);
+    }
+    if let Some(b) = rt.common.get(control) {
+        return slot_action(b, slot);
+    }
+    None
+}
+
+#[derive(Clone, Copy, Default)]
+struct StickReading {
+    angle: f64,
+    active: bool,
+}
+
+fn angle_distance(a: f64, b: f64) -> f64 {
+    let d = (a - b).abs() % 360.0;
+    d.min(360.0 - d)
+}
+
+fn angle_delta(from: f64, to: f64) -> f64 {
+    let mut d = (to - from) - 360.0 * ((to - from) / 360.0).round();
+    if d <= -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+fn direction_center(d: &[bool; 8]) -> Option<f64> {
+    let pairs: [[usize; 2]; 4] = [[0, 3], [1, 3], [1, 2], [0, 2]];
+    let centers = [45.0f64, 135.0, 225.0, 315.0];
+    for (i, pair) in pairs.iter().enumerate() {
+        if d[pair[0]] && d[pair[1]] {
+            return Some(centers[i]);
+        }
+    }
+    let card_centers = [0.0f64, 180.0, 270.0, 90.0];
+    for i in 0..4 {
+        if d[i] {
+            return Some(card_centers[i]);
+        }
+    }
+    let diag_centers = [315.0f64, 45.0, 225.0, 135.0];
+    for i in 0..4 {
+        if d[i + 4] {
+            return Some(diag_centers[i]);
+        }
+    }
+    None
+}
+
+fn standard_diagonal(d: &[bool; 8]) -> bool {
+    (d[0] && d[3]) || (d[1] && d[3]) || (d[1] && d[2]) || (d[0] && d[2])
+}
+
+fn read_stick(axes: [f32; 2], a: &AnalogInfo) -> StickReading {
+    let x = axes[0] as f64;
+    let y = axes[1] as f64;
+    let mag = (x * x + y * y).sqrt();
+    if mag <= a.deadzone {
+        return StickReading::default();
+    }
+    let sat = a.saturation.max(a.deadzone + 1e-6);
+    let clamped = mag.min(sat);
+    let norm = (clamped - a.deadzone) / (sat - a.deadzone);
+    let active = norm >= a.direction_threshold;
+    if !active {
+        return StickReading::default();
+    }
+    let mut angle = x.atan2(y).to_degrees();
+    if angle < 0.0 {
+        angle += 360.0;
+    }
+    StickReading { angle, active }
+}
+
+fn directions_for(a: &AnalogInfo, rd: &StickReading, prev: &mut [bool; 8]) -> [bool; 8] {
+    let mut want = [false; 8];
+    if !rd.active || a.mode == StickMode::Knob || a.mode == StickMode::Mouse {
+        *prev = want;
+        return want;
+    }
+    let angle = rd.angle;
+    let raw_card = (((angle + 45.0) / 90.0).floor() as i32).rem_euclid(4) as usize;
+    let card = [0usize, 3, 1, 2][raw_card];
+    let diag = ((angle / 90.0).floor() as i32).rem_euclid(4) as usize;
+    let diag_ctl = [5usize, 7, 6, 4][diag];
+    let pair = [[0usize, 3], [1, 3], [1, 2], [0, 2]][diag];
+    let near_diag = angle_distance(angle, diag as f64 * 90.0 + 45.0) <= a.diagonal_width / 2.0;
+    if near_diag {
+        match a.mode {
+            StickMode::FourWayDiagonal | StickMode::EightWay => want[diag_ctl] = true,
+            StickMode::Standard => {
+                want[pair[0]] = true;
+                want[pair[1]] = true;
+            }
+            _ => want[card] = true,
+        }
+    } else {
+        match a.mode {
+            StickMode::FourWayDiagonal => want[diag_ctl] = true,
+            _ => want[card] = true,
+        }
+    }
+    if a.hysteresis_deg > 0.0 && !same_dirs(prev, &want) {
+        if let Some(center) = direction_center(prev) {
+            let sector = match a.mode {
+                StickMode::Standard => {
+                    if standard_diagonal(prev) {
+                        a.diagonal_width / 2.0
+                    } else {
+                        (90.0 - a.diagonal_width) / 2.0
+                    }
+                }
+                StickMode::EightWay | StickMode::FourWayDiagonal => 22.5,
+                _ => 45.0,
+            };
+            if angle_distance(angle, center) <= sector + a.hysteresis_deg {
+                want = *prev;
+            }
+        }
+    }
+    *prev = want;
+    want
+}
+
+fn same_dirs(a: &[bool; 8], b: &[bool; 8]) -> bool {
+    a == b
+}
+
+impl Engine {
+    pub fn new(profile: RuntimeProfile) -> Self {
+        Self {
+            profile,
+            output: Output::new(),
+            prev: [false; N],
+            gestures: std::array::from_fn(|_| Gesture::default()),
+            layers: Vec::new(),
+            sticks: [StickRuntime::default(); 2],
+            trigger_on: [false; 2],
+            function_held: false,
+            function_was_held: false,
+            wheel_choice: [None; 2],
+            wheel_stick: None,
+            wheel_closed: false,
+            wheel_rotation: 0,
+            wheel_enabled: true,
+            suspended: false,
+        }
+    }
+
+    /// Replace the active profile. Every key/layer held under the old profile
+    /// is released first. The previous physical-control snapshot is kept so a
+    /// control still held across the switch does not fire again.
+    pub fn set_profile<S: RawSink + ?Sized>(&mut self, sink: &mut S, profile: RuntimeProfile) {
+        self.reset_session(sink);
+        self.profile = profile;
+    }
+
+    pub fn reset_session<S: RawSink + ?Sized>(&mut self, sink: &mut S) {
+        for i in 0..N {
+            let g = std::mem::take(&mut self.gestures[i]);
+            if let Some(chord) = g.press_held {
+                self.output.release_chord(sink, &chord);
+            }
+            if let Some(chord) = g.hold_held {
+                self.output.release_chord(sink, &chord);
+            }
+        }
+        self.layers.clear();
+        for s in &mut self.sticks {
+            s.knob_on = false;
+            s.knob_ref = 0.0;
+            s.knob_ticks = 0;
+            s.knob_next = 0;
+            s.dirs = [false; 8];
+        }
+        self.wheel_choice = [None; 2];
+        self.wheel_stick = None;
+        self.function_was_held = false;
+        self.wheel_closed = false;
+        self.output.release_all(sink);
+    }
+
+    /// Rotate how stick directions are read while the radial menu is open.
+    /// Positive values compensate a controller held rotated clockwise.
+    pub fn set_wheel_rotation(&mut self, degrees: i32) {
+        self.wheel_rotation = degrees.rem_euclid(360);
+    }
+
+    /// Enable or disable the function-key radial menu. Turning it off leaves
+    /// the function key to its normal mapping and suppresses the wheel HUD.
+    pub fn set_wheel_enabled(&mut self, enabled: bool) {
+        self.wheel_enabled = enabled;
+    }
+
+    /// One polling tick. `active` is false while paused, while the settings
+    /// window is in front, or the session is locked: outputs are released and
+    /// held controls stay suppressed until they are released and pressed again.
+    pub fn tick<S: RawSink + ?Sized>(
+        &mut self,
+        sink: &mut S,
+        raw: &RawController,
+        now: u64,
+        active: bool,
+    ) {
+        if !active {
+            if !self.suspended {
+                self.reset_session(sink);
+                self.suspended = true;
+            }
+            let want = self.compute_want(raw, now);
+            for s in &mut self.sticks {
+                s.knob_on = false;
+                s.knob_ref = 0.0;
+                s.knob_ticks = 0;
+                s.dirs = [false; 8];
+            }
+            self.prev = want;
+            return;
+        }
+        self.suspended = false;
+        let mut want = self.compute_want(raw, now);
+        if self.function_held {
+            if !self.wheel_closed {
+                // Directions only select a slot. The first stick that moves
+                // claims the menu; the other stick stays ignored for the
+                // rest of this hold. Letting the chosen stick return to
+                // centre fires that slot and closes the menu.
+                if self.wheel_stick.is_none() {
+                    self.wheel_stick = (0..2).find(|&which| {
+                        let base = 16 + which * 10;
+                        (0..8).any(|j| want[base + j])
+                    });
+                }
+                if let Some(which) = self.wheel_stick {
+                    // Drop the other stick's directions before edge handling
+                    // so it can neither fire nor show an active sector.
+                    let other = 1 - which;
+                    let other_base = 16 + other * 10;
+                    for j in 0..8 {
+                        want[other_base + j] = false;
+                    }
+                    self.sticks[other].dirs = [false; 8];
+                    let base = 16 + which * 10;
+                    if let Some(dir) = (0..8).find(|&j| want[base + j]) {
+                        // Track the direction that is actually highlighted.
+                        // Using a rising-edge-only update keeps a stale slot
+                        // when the stick was already deflected in its normal
+                        // mode when the function key went down.
+                        self.wheel_choice[which] = Some(dir);
+                    } else if let Some(dir) = self.wheel_choice[which] {
+                        self.wheel_choice = [None; 2];
+                        self.wheel_stick = None;
+                        self.wheel_closed = true;
+                        self.fire_wheel_choice(which, dir, sink);
+                    } else {
+                        // The direction vanished before it was recorded; let
+                        // the other stick claim the still-open menu.
+                        self.wheel_stick = None;
+                    }
+                }
+            }
+        } else {
+            self.wheel_choice = [None; 2];
+            self.wheel_stick = None;
+            self.wheel_closed = false;
+        }
+        // A hold whose deadline passed before this tick's edges belongs to the
+        // input order before those edges (a press of a tap+hold binding after
+        // holdMs is a hold, not a tap).
+        self.fire_due_holds(now, sink);
+        for i in 0..N {
+            if want[i] && !self.prev[i] {
+                if self.function_held && wheel_dir_of(i).is_some() {
+                    continue;
+                }
+                self.handle_down(i, now, sink);
+            }
+        }
+        for i in 0..N {
+            if !want[i] && self.prev[i] {
+                self.handle_up(i, now, sink);
+            }
+        }
+        self.prev = want;
+        self.fire_due_holds(now, sink);
+        self.emit_knob(now, sink);
+    }
+
+    fn compute_want(&mut self, raw: &RawController, now: u64) -> [bool; N] {
+        let mut want = [false; N];
+        let b = raw.buttons;
+        want[0] = b & XI_A != 0;
+        want[1] = b & XI_B != 0;
+        want[2] = b & XI_X != 0;
+        want[3] = b & XI_Y != 0;
+        want[4] = b & XI_LEFT_SHOULDER != 0;
+        want[5] = b & XI_RIGHT_SHOULDER != 0;
+        want[8] = b & XI_BACK != 0;
+        want[9] = b & XI_START != 0;
+        want[10] = b & XI_LEFT_THUMB != 0;
+        want[11] = b & XI_RIGHT_THUMB != 0;
+        want[12] = b & XI_DPAD_UP != 0;
+        want[13] = b & XI_DPAD_DOWN != 0;
+        want[14] = b & XI_DPAD_LEFT != 0;
+        want[15] = b & XI_DPAD_RIGHT != 0;
+        // Triggers have press/release hysteresis.
+        let trig_on = if self.trigger_on[0] {
+            raw.lt > 0.20
+        } else {
+            raw.lt >= 0.30
+        };
+        let trig_on2 = if self.trigger_on[1] {
+            raw.rt > 0.20
+        } else {
+            raw.rt >= 0.30
+        };
+        self.trigger_on = [trig_on, trig_on2];
+        want[6] = trig_on;
+        want[7] = trig_on2;
+
+        // The function key is never mapped itself. Holding it opens the
+        // radial wheels instead of switching to the old function set.
+        let function_held = if self.wheel_enabled {
+            match self.profile.function_idx.and_then(|i| CONTROLS.get(i)) {
+                Some(_) => {
+                    let idx = self.profile.function_idx.unwrap();
+                    let held = want[idx];
+                    want[idx] = false;
+                    held
+                }
+                None => false,
+            }
+        } else {
+            false
+        };
+        self.function_held = function_held;
+        // `function_was_held` is the value from the previous tick. Remember
+        // the transition before updating it so a new wheel hold can drop the
+        // normal-mode direction/hysteresis state instead of letting a stale
+        // diagonal pair leak into the radial selection.
+        let wheel_started = function_held && !self.function_was_held;
+        self.function_was_held = function_held;
+
+        let a0 = self.profile.analog[0];
+        let a1 = self.profile.analog[1];
+        let analog = [a0, a1];
+        let axes = [raw.ls, raw.rs];
+        for which in 0..2 {
+            let a = analog[which];
+            let reading = read_stick(axes[which], &a);
+            let wheel_name = if which == 0 { "__wheel_ls" } else { "__wheel_rs" };
+            if function_held && self.wheel_closed {
+                // The menu already fired. Stay silent until the function key
+                // is released, even if the stick is still moving.
+                let s = &mut self.sticks[which];
+                s.knob_on = false;
+                s.knob_ticks = 0;
+                s.dirs = [false; 8];
+                continue;
+            }
+            if function_held && self.wheel_stick.is_some_and(|w| w != which) {
+                // Only the stick that claimed this hold may select a wheel
+                // direction; the other one must not emit anything.
+                let s = &mut self.sticks[which];
+                s.knob_on = false;
+                s.knob_ticks = 0;
+                s.dirs = [false; 8];
+                continue;
+            }
+            // While a stick's wheel layer is open, that stick selects the
+            // wheel directions regardless of its normal analog mode. This is
+            // what lets a knob or mouse stick open a wheel without giving up
+            // its normal rotation/pointer behaviour after the trigger is
+            // released.
+            let wheel_open = self.wheel_enabled
+                && (function_held
+                    || self
+                        .layers
+                        .iter()
+                        .any(|entry| entry.layer == wheel_name));
+            if wheel_open {
+                let mut wheel_mode = a;
+                let stick = if which == 0 { "ls" } else { "rs" };
+                let has_diagonal = WHEEL_DIAGONAL_DIRS
+                    .iter()
+                    .any(|dir| {
+                        let key = format!("{stick}.{dir}");
+                        self.profile
+                            .layers
+                            .get(wheel_name)
+                            .and_then(|layer| layer.get(&key))
+                            .map_or(false, |binding| {
+                                binding.press.is_some()
+                                    || binding.tap.is_some()
+                                    || binding.hold.is_some()
+                            })
+                    });
+                wheel_mode.mode = if has_diagonal {
+                    StickMode::EightWay
+                } else {
+                    StickMode::FourWay
+                };
+                let s = &mut self.sticks[which];
+                s.knob_on = false;
+                s.knob_ticks = 0;
+                if wheel_started {
+                    s.dirs = [false; 8];
+                }
+                let wheel_reading = StickReading {
+                    angle: (reading.angle + self.wheel_rotation as f64).rem_euclid(360.0),
+                    active: reading.active,
+                };
+                let dirs = directions_for(&wheel_mode, &wheel_reading, &mut s.dirs);
+                let base = 16 + which * 10;
+                for j in 0..8 {
+                    want[base + j] = dirs[j];
+                }
+            } else if a.mode == StickMode::Knob {
+                let s = &mut self.sticks[which];
+                if !reading.active {
+                    s.knob_on = false;
+                } else if !s.knob_on {
+                    s.knob_on = true;
+                    s.knob_ref = reading.angle;
+                } else {
+                    let step = a.knob_step_deg.max(0.01);
+                    let limit = (360.0 / step).ceil() as i32;
+                    loop {
+                        let d = angle_delta(s.knob_ref, reading.angle);
+                        if d >= step {
+                            s.knob_ref = (s.knob_ref + step) % 360.0;
+                            if s.knob_ticks < limit {
+                                s.knob_ticks += 1;
+                            }
+                        } else if d <= -step {
+                            s.knob_ref = (s.knob_ref - step).rem_euclid(360.0);
+                            if s.knob_ticks > -limit {
+                                s.knob_ticks -= 1;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                let dirs = {
+                    let s = &mut self.sticks[which];
+                    directions_for(&a, &reading, &mut s.dirs)
+                };
+                let base = 16 + which * 10;
+                for j in 0..8 {
+                    want[base + j] = dirs[j];
+                }
+            }
+        }
+
+        let _ = now;
+        want
+    }
+
+    /// Whether the radial menu is currently held open. The HUD stays hidden
+    /// while the engine is suspended (unfocused, paused or locked).
+    pub fn wheel_hud_open(&self) -> bool {
+        if self.suspended || !self.wheel_enabled {
+            return false;
+        }
+        (self.function_held && !self.wheel_closed)
+            || self.layers.iter().any(|entry| {
+                entry.layer == "__wheel_ls" || entry.layer == "__wheel_rs"
+            })
+    }
+
+    /// Build the data-only radial HUD snapshot. Pure: no window or Win32 calls.
+    /// `labels` are read from the active profile's two wheel layers; a missing
+    /// or blocked direction has an empty label and is shown as unconfigured.
+    pub fn wheel_hud(&self) -> WheelHud {
+        if !self.wheel_hud_open() {
+            return WheelHud::default();
+        }
+        let function_label = control_label(&self.profile.function_key).to_string();
+        let sticks = std::array::from_fn(|which| {
+            let layer_name = if which == 0 { "__wheel_ls" } else { "__wheel_rs" };
+            let open = !self.suspended
+                && ((self.function_held && !self.wheel_closed)
+                    || self.layers.iter().any(|entry| entry.layer == layer_name));
+            let dirs = self.sticks[which].dirs;
+            let labels = std::array::from_fn(|i| {
+                let control = ["up", "down", "left", "right", "upleft", "upright", "downleft", "downright"]
+                    [i.min(7)];
+                let key = format!("{}.{control}", if which == 0 { "ls" } else { "rs" });
+                self.profile
+                    .layers
+                    .get(layer_name)
+                    .and_then(|layer| layer.get(&key))
+                    .map(|binding| {
+                        let custom = binding.label.trim();
+                        if !custom.is_empty() {
+                            return custom.to_string();
+                        }
+                        let action = binding
+                            .press
+                            .as_ref()
+                            .or(binding.tap.as_ref())
+                            .or(binding.hold.as_ref());
+                        match action {
+                            Some(Action::Keys(keys)) => keys.raw.trim().to_string(),
+                            Some(Action::Layer { .. }) => "层切换".to_string(),
+                            Some(Action::Unsupported(_)) => "不支持".to_string(),
+                            None => String::new(),
+                        }
+                    })
+                    .unwrap_or_default()
+            });
+            WheelStickHud { open, dirs, labels }
+        });
+        WheelHud {
+            open: true,
+            function_label,
+            sticks,
+        }
+    }
+
+    /// Fire the wheel slot selected under a held function key. This is a
+    /// deliberate one-shot tap: the user picked the slot while holding the
+    /// function key and released it to trigger.
+    fn fire_wheel_choice<S: RawSink + ?Sized>(&mut self, which: usize, dir: usize, sink: &mut S) {
+        let layer_name = if which == 0 { "__wheel_ls" } else { "__wheel_rs" };
+        let control = [ "up", "down", "left", "right", "upleft", "upright", "downleft", "downright" ]
+            [dir.min(7)];
+        let key = format!("{}.{control}", if which == 0 { "ls" } else { "rs" });
+        let Some(binding) = self.profile.layers.get(layer_name).and_then(|l| l.get(&key)) else {
+            return;
+        };
+        let action = binding
+            .press
+            .as_ref()
+            .or(binding.tap.as_ref())
+            .or(binding.hold.as_ref());
+        if let Some(Action::Keys(ka)) = action {
+            if let Some(chord) = ka.chords.first() {
+                self.output.tap_chord(sink, chord);
+            }
+        }
+    }
+
+    fn handle_down<S: RawSink + ?Sized>(&mut self, idx: usize, now: u64, sink: &mut S) {
+        let control = CONTROLS[idx];
+        let press = lookup(
+            &self.profile,
+            &self.layers,
+            self.function_held,
+            control,
+            Slot::Press,
+        )
+        .cloned();
+        let tap = lookup(
+            &self.profile,
+            &self.layers,
+            self.function_held,
+            control,
+            Slot::Tap,
+        )
+        .cloned();
+        let hold = lookup(
+            &self.profile,
+            &self.layers,
+            self.function_held,
+            control,
+            Slot::Hold,
+        )
+        .cloned();
+        let mut g = Gesture::default();
+        match press {
+            Some(Action::Keys(ka)) => {
+                if let Some(chord) = ka.chords.first() {
+                    match ka.effective_mode(chord) {
+                        KeyMode::Tap => self.output.tap_chord(sink, chord),
+                        KeyMode::Hold => {
+                            self.output.press_chord(sink, chord);
+                            g.press_held = Some(chord.clone());
+                        }
+                    }
+                }
+            }
+            Some(Action::Layer { layer, .. }) => {
+                self.layers.push(LayerEntry {
+                    layer,
+                    owner: idx,
+                    from_hold: false,
+                });
+                g.press_layer = true;
+            }
+            _ => {}
+        }
+        g.tap_pending = tap;
+        if let Some(action) = hold {
+            match &action {
+                Action::Unsupported(_) => {}
+                Action::Keys(ka) if ka.chords.is_empty() => {}
+                _ => {
+                    if g.tap_pending.is_some() {
+                        let due = now + self.profile.timing.hold_ms;
+                        g.hold_pending = Some((due, action));
+                    } else {
+                        // padmate starts a hold immediately when there is no
+                        // tap to disambiguate on release.
+                        self.begin_hold(&mut g, idx, action, sink);
+                    }
+                }
+            }
+        }
+        self.gestures[idx] = g;
+    }
+
+    fn handle_up<S: RawSink + ?Sized>(&mut self, idx: usize, _now: u64, sink: &mut S) {
+        let mut g = std::mem::take(&mut self.gestures[idx]);
+        g.hold_pending = None;
+        if let Some(tap) = g.tap_pending.take() {
+            if let Action::Keys(ka) = tap {
+                if let Some(chord) = ka.chords.first() {
+                    // A tap action runs after release and always taps once.
+                    self.output.tap_chord(sink, chord);
+                }
+            }
+        }
+        if let Some(chord) = g.press_held.take() {
+            self.output.release_chord(sink, &chord);
+        }
+        if let Some(chord) = g.hold_held.take() {
+            self.output.release_chord(sink, &chord);
+        }
+        if g.press_layer {
+            self.layers.retain(|e| !(e.owner == idx && !e.from_hold));
+        }
+        if g.hold_layer {
+            self.layers.retain(|e| !(e.owner == idx && e.from_hold));
+        }
+        self.gestures[idx] = g;
+    }
+
+    fn begin_hold<S: RawSink + ?Sized>(
+        &mut self,
+        g: &mut Gesture,
+        idx: usize,
+        action: Action,
+        sink: &mut S,
+    ) {
+        // A committed hold replaces the pending tap: releasing later only ends
+        // the hold.
+        g.tap_pending = None;
+        g.hold_pending = None;
+        match action {
+            Action::Keys(ka) => {
+                if let Some(chord) = ka.chords.first() {
+                    match ka.effective_mode(chord) {
+                        KeyMode::Tap => self.output.tap_chord(sink, chord),
+                        KeyMode::Hold => {
+                            self.output.press_chord(sink, chord);
+                            g.hold_held = Some(chord.clone());
+                        }
+                    }
+                }
+            }
+            Action::Layer { layer, .. } => {
+                self.layers.push(LayerEntry {
+                    layer,
+                    owner: idx,
+                    from_hold: true,
+                });
+                g.hold_layer = true;
+            }
+            Action::Unsupported(_) => {}
+        }
+    }
+
+    fn fire_due_holds<S: RawSink + ?Sized>(&mut self, now: u64, sink: &mut S) {
+        for idx in 0..N {
+            let pending = match &self.gestures[idx].hold_pending {
+                Some((due, _)) if *due <= now => self.gestures[idx].hold_pending.take(),
+                _ => None,
+            };
+            let Some((_, action)) = pending else { continue };
+            let mut g = std::mem::take(&mut self.gestures[idx]);
+            self.begin_hold(&mut g, idx, action, sink);
+            self.gestures[idx] = g;
+        }
+    }
+
+    fn pulse<S: RawSink + ?Sized>(&mut self, idx: usize, now: u64, sink: &mut S) {
+        self.handle_down(idx, now, sink);
+        self.handle_up(idx, now, sink);
+    }
+
+    fn emit_knob<S: RawSink + ?Sized>(&mut self, now: u64, sink: &mut S) {
+        let timing = self.profile.timing;
+        for which in 0..2 {
+            let ticks = self.sticks[which].knob_ticks;
+            if ticks == 0 || now < self.sticks[which].knob_next {
+                continue;
+            }
+            let base = 16 + which * 10;
+            let idx = if ticks > 0 { base + 8 } else { base + 9 };
+            if ticks > 0 {
+                self.sticks[which].knob_ticks -= 1;
+            } else {
+                self.sticks[which].knob_ticks += 1;
+            }
+            let period = (timing.tap_press_ms + timing.tap_gap_ms).max(1);
+            self.sticks[which].knob_next = now + period;
+            self.pulse(idx, now, sink);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[derive(Default)]
+    struct MockSink {
+        events: Vec<(u16, bool)>,
+        wheels: Vec<(bool, i32)>,
+    }
+
+    impl RawSink for MockSink {
+        fn key(&mut self, vk: u16, down: bool) {
+            self.events.push((vk, down));
+        }
+        fn wheel(&mut self, horizontal: bool, delta: i32) {
+            self.wheels.push((horizontal, delta));
+        }
+        fn mouse_button(&mut self, _button: u8, _down: bool) {}
+    }
+
+    fn rt(v: Value) -> RuntimeProfile {
+        RuntimeProfile::from_value(&v, "start")
+    }
+
+    #[test]
+    fn press_keys_tap_and_default_hold() {
+        let p = json!({"layers": {"base": {
+            "south": {"press": {"type": "keys", "keys": "A"}},
+            "east": {"press": {"type": "keys", "keys": "Space"}}
+        }}});
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_A;
+        e.tick(&mut s, &raw, 0, true);
+        // A is a tap: down and up in the same tick.
+        assert_eq!(s.events, vec![(0x41, true), (0x41, false)]);
+        raw.buttons = XI_B;
+        e.tick(&mut s, &raw, 10, true);
+        // Space is held while B is down.
+        assert_eq!(s.events[2..], [(0x20, true)]);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.events.last(), Some(&(0x20, false)));
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn tap_waits_for_release_and_hold_opens_after_threshold() {
+        let p = json!({
+            "timing": {"holdMs": 250},
+            "analog": {"ls": {"mode": "fourWay"}},
+            "layers": {
+                "base": {"south": {
+                    "tap": {"type": "keys", "keys": "A"},
+                    "hold": {"type": "layer", "layer": "extra", "op": "hold"}
+                }},
+                "extra": {"ls.up": {"press": {"type": "keys", "keys": "Z", "mode": "tap"}}}
+            }
+        });
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_A;
+        e.tick(&mut s, &raw, 0, true);
+        assert!(s.events.is_empty(), "tap waits for release");
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 100, true);
+        assert!(s.events.is_empty(), "layer must not be open before holdMs");
+        raw.ls = [0.0, 0.0];
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 120, true);
+        assert_eq!(s.events, vec![(0x41, true), (0x41, false)], "released before holdMs = tap");
+        // Second press: the hold deadline passes and opens the layer.
+        raw.buttons = XI_A;
+        e.tick(&mut s, &raw, 200, true);
+        e.tick(&mut s, &raw, 450, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 460, true);
+        assert_eq!(s.events[2..], [(0x5a, true), (0x5a, false)]);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 470, true);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 480, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 490, true);
+        assert_eq!(s.events.len(), 4, "layer must be closed after trigger release");
+        assert!(
+            !s.events[2..].contains(&(0x41, true)),
+            "a committed hold never runs the tap"
+        );
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn hold_without_tap_starts_immediately() {
+        let p = json!({
+            "timing": {"holdMs": 250},
+            "analog": {"ls": {"mode": "fourWay"}},
+            "layers": {
+                "base": {"south": {
+                    "hold": {"type": "layer", "layer": "extra", "op": "hold"}
+                }},
+                "extra": {"ls.up": {"press": {"type": "keys", "keys": "Z", "mode": "tap"}}}
+            }
+        });
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_A;
+        e.tick(&mut s, &raw, 0, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 10, true);
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
+        raw.ls = [0.0, 0.0];
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 20, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 30, true);
+        assert_eq!(s.events.len(), 2, "layer closed on release");
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn function_key_opens_wheel_and_replaces_function_set() {
+        let mut p = json!({
+            "layers": {"base": {
+                "south": {"press": {"type": "keys", "keys": "A"}},
+                "ls.up": {"press": {"type": "keys", "keys": "W"}}
+            }},
+            "functionSet": {"south": {"press": {"type": "keys", "keys": "B"}}}
+        });
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        assert!(s.events.is_empty(), "the function key itself is never mapped");
+        raw.buttons = XI_START | XI_A;
+        e.tick(&mut s, &raw, 10, true);
+        assert_eq!(s.events, vec![(0x41, true), (0x41, false)]);
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 20, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 30, true);
+        assert_eq!(
+            s.events.len(),
+            2,
+            "choosing a wheel direction does not fire while the stick is held"
+        );
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 40, true);
+        assert_eq!(
+            s.events[2..],
+            [(0x5a, true), (0x5a, false)],
+            "returning the stick to centre fires the chosen wheel shortcut"
+        );
+        assert!(!e.wheel_hud_open(), "the menu closes after firing");
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 50, true);
+        assert_eq!(s.events.len(), 4, "the menu is closed for this hold");
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 60, true);
+        assert_eq!(
+            s.events[4..],
+            [(0x57, true), (0x57, false)],
+            "the usual stick binding returns after the function key is released"
+        );
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 70, true);
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 80, true);
+        raw.ls = [0.0, 0.0];
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 90, true);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 100, true);
+        assert_eq!(
+            s.events[6..],
+            [(0x5a, true), (0x5a, false)],
+            "a new function-key hold reopens the menu"
+        );
+        assert!(!s.events.iter().any(|(key, _)| *key == 0x42));
+    }
+
+    #[test]
+    fn wheel_switch_restores_function_key_and_stick_mapping() {
+        let mut p = json!({
+            "layers": {"base": {
+                "start": {"press": {"type": "keys", "keys": "T", "mode": "tap"}},
+                "ls.up": {"press": {"type": "keys", "keys": "W", "mode": "tap"}}
+            }}
+        });
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        e.set_wheel_enabled(false);
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        assert_eq!(s.events, vec![(0x54, true), (0x54, false)]);
+        assert!(!e.wheel_hud_open(), "the disabled wheel never opens the HUD");
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 10, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(
+            s.events[2..],
+            [(0x57, true), (0x57, false)],
+            "the ordinary stick mapping returns while the wheel is off"
+        );
+
+        e.set_wheel_enabled(true);
+        raw.ls = [0.0, 0.0];
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 30, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 40, true);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 50, true);
+        assert_eq!(
+            s.events[4..],
+            [(0x5a, true), (0x5a, false)],
+            "turning the wheel back on restores the radial shortcut"
+        );
+        assert!(!s.events.iter().any(|(key, _)| *key == 0x43));
+    }
+
+    #[test]
+    fn wheel_choice_follows_highlight_after_standard_diagonal() {
+        let mut p = json!({"layers": {"base": {}}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "right", "C");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        // Standard mode normally treats this diagonal as up+right. The radial
+        // wheel has no diagonal shortcut, so it must highlight only the right
+        // sector and, on release, fire right -- not remember up merely because
+        // up was the first active control before the function key went down.
+        raw.ls = [0.7, 0.7];
+        e.tick(&mut s, &raw, 0, true);
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 10, true);
+        assert!(s.events.is_empty());
+        let hud = e.wheel_hud();
+        assert_eq!(
+            hud.sticks[0].dirs,
+            [false, false, false, true, false, false, false, false]
+        );
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(
+            s.events,
+            vec![(0x43, true), (0x43, false)],
+            "the fired shortcut must match the highlighted sector"
+        );
+    }
+
+    #[test]
+    fn wheel_hud_reports_open_state_directions_and_labels() {
+        let mut p = json!({
+            "layers": {"base": {
+                "ls.up": {"press": {"type": "keys", "keys": "W"}}
+            }}
+        });
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Ctrl+Z");
+        crate::profile::set_wheel_shortcut(&mut p, "rs", "right", "F13");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        e.tick(&mut s, &raw, 0, true);
+        assert!(!e.wheel_hud_open());
+        assert_eq!(e.wheel_hud(), WheelHud::default());
+
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 10, true);
+        assert!(e.wheel_hud_open());
+        let hud = e.wheel_hud();
+        assert!(hud.open);
+        assert_eq!(hud.function_label, "Menu");
+        assert!(hud.sticks[0].open && hud.sticks[1].open);
+        assert_eq!(
+            hud.sticks[0].labels,
+            ["Ctrl+Z", "", "", "", "", "", "", ""]
+        );
+        assert_eq!(
+            hud.sticks[1].labels,
+            ["", "", "", "F13", "", "", "", ""]
+        );
+        assert!(!hud.sticks[0].dirs.iter().any(|d| *d));
+
+        raw.ls = [0.0, 1.0];
+        raw.rs = [1.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        let hud = e.wheel_hud();
+        assert_eq!(
+            hud.sticks[0].dirs,
+            [true, false, false, false, false, false, false, false]
+        );
+        assert!(
+            !hud.sticks[1].dirs.iter().any(|d| *d),
+            "once the left stick claims the menu, the right stick is ignored"
+        );
+
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 30, true);
+        assert!(!e.wheel_hud_open());
+        assert_eq!(e.wheel_hud(), WheelHud::default());
+    }
+
+    #[test]
+    fn wheel_hud_prefers_custom_names_without_changing_actions() {
+        let mut p = json!({"layers": {"base": {}}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        crate::profile::set_wheel_label(&mut p, "ls", "up", "撤销");
+        crate::profile::set_wheel_shortcut(&mut p, "rs", "right", "F13");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 10, true);
+        let hud = e.wheel_hud();
+        assert_eq!(hud.sticks[0].labels[0], "撤销");
+        assert_eq!(hud.sticks[1].labels[3], "F13");
+        // A custom name is only presentation: the configured shortcut still fires.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 15, true);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.events, vec![(0x5A, true), (0x5A, false)]);
+    }
+
+    #[test]
+    fn function_key_wheel_works_with_knob_stick() {
+        let mut p = json!({
+            "analog": {"ls": {"mode": "knob", "knobStepDeg": 90, "directionThreshold": 0.16}},
+            "layers": {"base": {
+                "ls.cw": {"press": {"type": "keys", "keys": "WheelUp"}}
+            }}
+        });
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 10, true);
+        assert!(s.events.is_empty());
+        assert!(
+            s.wheels.is_empty(),
+            "the knob must not tick out a shortcut while the function key is held"
+        );
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
+        assert!(s.wheels.is_empty());
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 30, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 40, true);
+        raw.ls = [1.0, 0.0];
+        e.tick(&mut s, &raw, 50, true);
+        assert_eq!(
+            s.wheels,
+            vec![(false, 120)],
+            "releasing the function key restores the knob binding"
+        );
+    }
+
+    #[test]
+    fn wheel_layer_blocks_unset_directions() {
+        let mut p = json!({"layers": {"base": {
+            "rightshoulder": {"press": {"type": "keys", "keys": "Space"}},
+            "ls.up": {"press": {"type": "keys", "keys": "W"}}
+        }}});
+        crate::profile::set_wheel_trigger(&mut p, "ls", Some("rightshoulder"));
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_RIGHT_SHOULDER;
+        e.tick(&mut s, &raw, 0, true);
+        assert_eq!(s.events, vec![(0x20, true)]);
+        e.tick(&mut s, &raw, 250, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 260, true);
+        assert_eq!(s.events[1..], [(0x5a, true), (0x5a, false)]);
+        raw.ls = [0.0, -1.0];
+        e.tick(&mut s, &raw, 270, true);
+        assert_eq!(s.events.len(), 3, "blocked direction must not reach base");
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 280, true);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 290, true);
+        assert_eq!(s.events.last(), Some(&(0x20, false)));
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 300, true);
+        assert_eq!(
+            s.events[3..],
+            [(0x20, false), (0x57, true), (0x57, false)]
+        );
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn standard_mode_diagonal_fires_adjacent_directions() {
+        let a = crate::profile::analog_info(&json!({"analog": {"ls": {}}}), "ls");
+        let mut prev = [false; 8];
+        let w = directions_for(&a, &StickReading { angle: 45.0, active: true }, &mut prev);
+        assert!(w[0] && w[3]);
+        assert_eq!(w.iter().filter(|x| **x).count(), 2);
+    }
+
+    #[test]
+    fn eight_way_diagonal_fires_diagonal_control_only() {
+        let a = crate::profile::analog_info(
+            &json!({"analog": {"ls": {"mode": "eightWay"}}}),
+            "ls",
+        );
+        let mut prev = [false; 8];
+        let w = directions_for(&a, &StickReading { angle: 45.0, active: true }, &mut prev);
+        assert!(w[5]);
+        assert_eq!(w.iter().filter(|x| **x).count(), 1);
+    }
+
+    #[test]
+    fn function_key_wheel_supports_diagonal_shortcuts() {
+        let mut p = json!({"layers": {"base": {
+            "ls.up": {"press": {"type": "keys", "keys": "W"}}
+        }}});
+        // A wheel with only a diagonal shortcut must keep its layer alive.
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "upleft", "Q");
+        assert!(p["layers"].get("__wheel_ls").is_some());
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        raw.ls = [-0.7, 0.7];
+        e.tick(&mut s, &raw, 10, true);
+        assert!(s.events.is_empty(), "diagonal selection waits for release");
+        let hud = e.wheel_hud();
+        assert_eq!(hud.sticks[0].labels[4], "Q");
+        assert!(hud.sticks[0].dirs[4]);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.events, vec![(0x51, true), (0x51, false)]);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 30, true);
+    }
+
+    #[test]
+    fn function_key_release_cancels_without_firing() {
+        let mut p = json!({"layers": {"base": {}}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 10, true);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 20, true);
+        assert!(s.events.is_empty(), "releasing the function key only cancels");
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 30, true);
+        assert!(s.events.is_empty());
+        // A fresh hold works again.
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 40, true);
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 50, true);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 60, true);
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
+    }
+
+    #[test]
+    fn wheel_rotation_compensates_a_rotated_controller() {
+        let mut p = json!({"layers": {"base": {}}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "left", "X");
+        let mut e = Engine::new(rt(p));
+        e.set_wheel_rotation(90);
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        // Controller turned 90 degrees clockwise: pushing "up" reads as left.
+        raw.ls = [-1.0, 0.0];
+        e.tick(&mut s, &raw, 10, true);
+        let hud = e.wheel_hud();
+        assert_eq!(
+            hud.sticks[0].dirs,
+            [true, false, false, false, false, false, false, false],
+            "left must be read as the up slot after rotation"
+        );
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
+    }
+
+    #[test]
+    fn only_the_first_stick_claims_a_radial_hold() {
+        let mut p = json!({"layers": {"base": {}}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        crate::profile::set_wheel_shortcut(&mut p, "rs", "right", "X");
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        // The right stick claims this hold first.
+        raw.rs = [1.0, 0.0];
+        e.tick(&mut s, &raw, 10, true);
+        assert!(e.wheel_hud().sticks[1].dirs[3]);
+        assert!(s.events.is_empty());
+        // Pushing the left stick afterwards must not select another slot.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert!(
+            !e.wheel_hud().sticks[0].dirs.iter().any(|d| *d),
+            "the unclaimed stick must stay silent"
+        );
+        assert!(s.events.is_empty());
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 30, true);
+        assert!(s.events.is_empty());
+        // Centre the claimed stick: exactly its slot fires, once.
+        raw.rs = [0.0, 0.0];
+        e.tick(&mut s, &raw, 40, true);
+        assert_eq!(s.events, vec![(0x58, true), (0x58, false)]);
+        assert!(!e.wheel_hud_open());
+        // Moving either stick while the function key is still down is ignored.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 50, true);
+        assert_eq!(s.events.len(), 2);
+        raw.buttons = 0;
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 60, true);
+
+        // A fresh hold where both sticks start moving in the same tick is
+        // deterministic too: the left stick claims the menu, the right one is
+        // discarded, and only the left slot can fire.
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 70, true);
+        raw.ls = [0.0, 1.0];
+        raw.rs = [1.0, 0.0];
+        e.tick(&mut s, &raw, 80, true);
+        assert!(s.events.len() == 2);
+        assert!(e.wheel_hud().sticks[0].dirs[0]);
+        assert!(!e.wheel_hud().sticks[1].dirs.iter().any(|d| *d));
+        raw.ls = [0.0, 0.0];
+        raw.rs = [0.0, 0.0];
+        e.tick(&mut s, &raw, 90, true);
+        assert_eq!(
+            s.events[2..],
+            [(0x5a, true), (0x5a, false)],
+            "only the claimed left stick fires"
+        );
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 100, true);
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn knob_rotates_and_fires_its_binding() {
+        let p = json!({
+            "analog": {"ls": {"mode": "knob", "knobStepDeg": 90, "directionThreshold": 0.16}},
+            "layers": {"base": {"ls.cw": {"press": {"type": "keys", "keys": "WheelUp"}}}}
+        });
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 0, true);
+        raw.ls = [1.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert_eq!(s.wheels, vec![(false, 120)]);
+    }
+}

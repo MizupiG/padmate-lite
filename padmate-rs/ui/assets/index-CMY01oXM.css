@@ -1,0 +1,6250 @@
+/* Controller stage: 3D model, chips and leader lines (ADR-0012). */
+.controller-3d {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  outline: none;
+}
+/*
+ * The canvas parent. Chips switch density with its size:
+ * - full (two lines) from 860×600, e.g. the default 1180×800 window;
+ * - compact (one line) from 600×440, e.g. 1180×800 with the key drawer open;
+ * - mini (badge only) below that, e.g. 850×620 with the drawer open.
+ */
+.stage-host {
+  position: absolute;
+  inset: 0;
+  container: stage / size;
+}
+.controller-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+}
+.controller-unavailable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/*
+ * Leader lines. The scene draws one <g data-line> per chip, from the chip edge
+ * facing the controller to the projected control.
+ */
+.controller-callouts {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.stage-line-halo {
+  fill: none;
+  stroke: var(--halo);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.stage-line {
+  fill: none;
+  stroke: #a9b1be;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.stage-line-end {
+  fill: #a9b1be;
+}
+.stage-line-anchor {
+  fill: #f2f4f7;
+  stroke: var(--halo);
+  stroke-width: 2;
+}
+.stage-line-glow {
+  fill: rgba(76, 194, 255, 0.22);
+  opacity: 0;
+}
+[data-bound="false"] > .stage-line {
+  stroke: var(--text-4);
+  stroke-width: 1.3;
+  stroke-linecap: butt;
+  stroke-dasharray: 3 3;
+}
+[data-bound="false"] > .stage-line-end,
+[data-bound="false"] > .stage-line-anchor {
+  fill: var(--text-4);
+}
+[data-bound="false"] > .stage-line-anchor {
+  r: 3.7px;
+}
+[data-active="true"] > .stage-line,
+[data-selected="true"] > .stage-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: none;
+}
+[data-active="true"] > .stage-line-end,
+[data-selected="true"] > .stage-line-end,
+[data-active="true"] > .stage-line-anchor,
+[data-selected="true"] > .stage-line-anchor {
+  fill: var(--accent);
+}
+[data-active="true"] > .stage-line-anchor,
+[data-selected="true"] > .stage-line-anchor {
+  r: 5.2px;
+}
+[data-active="true"] > .stage-line-glow,
+[data-selected="true"] > .stage-line-glow {
+  opacity: 1;
+}
+
+/*
+ * Stick gauge: while a stick is pushed past the rest threshold, a ring around
+ * the resting cap and a dot that reaches the ring at full push. The model can
+ * only tilt a little before the cap meets the shell; this carries the reading.
+ */
+.stage-gauge {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.stage-gauge[data-visible="true"] {
+  opacity: 1;
+  transition-duration: 80ms;
+}
+.stage-gauge-disc {
+  fill: var(--halo);
+  fill-opacity: 0.32;
+  stroke: var(--halo);
+  stroke-width: 4;
+  stroke-opacity: 0.7;
+}
+.stage-gauge-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-opacity: 0.7;
+}
+.stage-gauge-hub {
+  fill: var(--accent);
+  opacity: 0.7;
+}
+.stage-gauge-halo {
+  fill: none;
+  stroke: var(--halo);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.stage-gauge-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.stage-gauge-dot {
+  fill: var(--accent);
+  stroke: var(--halo);
+  stroke-width: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-gauge,
+  .stage-gauge[data-visible="true"] {
+    transition: none;
+  }
+}
+
+/*
+ * Chip layout. All sizes are per density; positions follow the model, whose
+ * half width is min(41cqh, 29.4cqw) (5.6 units under the scene's camera fit).
+ *
+ * - Side columns: slots 2–6 stack around the stage's middle, hugging the model
+ *   (a Joy-Con's seven slots from 1; with a --slot-compact and --slot-mini
+ *   where its layout moves a chip in those densities).
+ * - Shoulder corners: slots 0–1 above a column, a little closer to the model.
+ * - Top row: centered above the model, raised chip a little higher.
+ * - Bottom: a row below the model, centered like the top row, above the
+ *   floating editor notice: the extra buttons.
+ */
+.controller-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --chip-h: 48px;
+  --chip-w: clamp(150px, 17cqw, 196px);
+  --pitch: 58px;
+  --cell-gap: 0px;
+  --corner-gap: 14px;
+  --corner-shift: 24px;
+  --top-w: clamp(120px, 13cqw, 140px);
+  --pair-top-w: 120px;
+  --top-gap: 10px;
+  --top-raise: 22px;
+  --top-y: clamp(12px, calc(22.6cqh - 64px), calc(50cqh - 300px));
+  --edge: 16px;
+  --model-gap: 24px;
+  --side-x: max(
+    var(--edge),
+    calc(50cqw - min(41cqh, 29.4cqw) - var(--chip-w) - var(--model-gap))
+  );
+}
+/* The slot a chip is at in this density: --slot, or where the layout moved it
+   for the compact and mini densities (--slot-compact, --slot-mini, from
+   Controller.tsx). */
+.stage-chip,
+.stage-stick {
+  --s: var(--slot);
+}
+.stage-chip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: var(--chip-w);
+  height: var(--chip-h);
+  padding: 0 10px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  pointer-events: auto;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.stage-chip[data-placement="left"],
+.stage-chip[data-side="left"],
+.stage-chip[data-column="left"] {
+  flex-direction: row-reverse;
+  padding: 0 9px 0 10px;
+  text-align: right;
+}
+.stage-chip[data-placement="left"],
+.stage-chip[data-placement="right"],
+.stage-chip[data-side] {
+  top: calc(50% + (var(--s) - 4) * var(--pitch));
+  transform: translateY(-50%);
+}
+.stage-chip[data-placement="left"] {
+  left: var(--side-x);
+}
+.stage-chip[data-placement="right"] {
+  right: var(--side-x);
+}
+.stage-chip[data-side] {
+  top: calc(50% + (var(--s) - 4) * var(--pitch) - var(--corner-gap));
+}
+.stage-chip[data-side="left"] {
+  left: calc(var(--side-x) + var(--corner-shift));
+}
+.stage-chip[data-side="right"] {
+  right: calc(var(--side-x) + var(--corner-shift));
+}
+.stage-chip[data-placement="top"]:not([data-side]) {
+  width: var(--top-w);
+  left: calc(50% + var(--offset) * (var(--top-w) + var(--top-gap)));
+  top: var(--top-y);
+  transform: translateX(-50%);
+}
+.stage-chip[data-placement="top"][data-raised] {
+  top: max(8px, calc(var(--top-y) - var(--top-raise)));
+}
+/* The row below stays between the two columns, whose last chips reach as
+   low: its chips (up to five, two paddles each side and a misc button; a
+   Joy-Con 2 pair has six, with its C button, and --row-count says so) share
+   the width between them, each no wider than a chip of the top row. */
+.stage-chip[data-placement="bottom"] {
+  --row-pitch: min(
+    calc(var(--top-w) + var(--top-gap)),
+    calc(
+      (100cqw - 2 * (var(--side-x) + var(--chip-w) + var(--top-gap))) /
+      max(5, var(--row-count, 5))
+    )
+  );
+  width: calc(var(--row-pitch) - var(--top-gap));
+  left: calc(50% + var(--offset) * var(--row-pitch));
+  top: min(
+    calc(50% + min(27.4cqh, 19.6cqw) + 6px),
+    calc(100% - 72px - var(--chip-h))
+  );
+  transform: translateX(-50%);
+}
+/* With the editor notice showing, the key preview line stacks above
+   it, about 100px from the bottom together: the chip keeps clear of both. */
+.controller-view:has(.editor-notice) .stage-chip[data-placement="bottom"] {
+  top: min(
+    calc(50% + min(27.4cqh, 19.6cqw) + 6px),
+    calc(100% - 112px - var(--chip-h))
+  );
+}
+
+/*
+ * A Joy-Con's rows (data-wide-rows, from Controller.tsx): they sit just above
+ * and below the model, and a chip is as wide as a column's where the stage has
+ * room, so that a shortcut shows whole. The row below shares the width between
+ * the columns (data-columns) or the stage's edges, --row-count chips; the row
+ * above (data-wide-top, not for a pair, whose shoulders' leaders pass over its
+ * ends) does the same between the shoulder corners (data-corners),
+ * --top-count chips. controller-layout.ts repeats all this.
+ */
+.controller-labels[data-wide-rows] {
+  --corner-shift: 0px;
+  --top-inset: var(--edge);
+  --bottom-inset: var(--edge);
+  /* The model's width and half its height in its units (Controller.tsx sets
+     them once the model is built), and the pixels of a unit under the
+     scene's camera. */
+  --model-w: 5.6;
+  --model-h: 2.1;
+  --unit: min(14.653cqh, calc(58.824cqw / var(--model-w)));
+  /* Where the top of the model is. A Joy-Con's columns and shoulder corners
+     hang from it (their --slot counts from it): the model grows with the
+     stage and the chips do not, so the chips by its top buttons keep to them. */
+  --model-top: calc(50cqh - var(--model-h) * var(--unit));
+  /* The pair's shoulder corners start at slot -1.59 (cornerTopSlot): where the
+     model is too near the stage's top for the top one to keep 4px from it,
+     both sit lower by the difference. */
+  --corner-lift: max(
+    0px,
+    calc(4px + var(--chip-h) / 2 - var(--model-top) + 1.59 * var(--pitch))
+  );
+}
+.controller-labels[data-wide-rows]
+  .stage-chip[data-hang][data-placement="left"],
+.controller-labels[data-wide-rows]
+  .stage-chip[data-hang][data-placement="right"] {
+  top: calc(var(--model-top) + var(--s) * var(--pitch));
+}
+.controller-labels[data-wide-rows] .stage-stick[data-hang] {
+  top: calc(
+    var(--model-top) +
+    (var(--s) + (var(--span) - 1) / 2) *
+    var(--pitch)
+  );
+}
+.controller-labels[data-wide-rows] .stage-chip[data-side][data-hang] {
+  top: calc(var(--model-top) + var(--s) * var(--pitch) + var(--corner-lift));
+}
+.controller-labels[data-wide-rows][data-corners] {
+  --top-inset: calc(var(--side-x) + var(--chip-w) + var(--top-gap));
+}
+.controller-labels[data-wide-rows][data-columns] {
+  --bottom-inset: calc(var(--side-x) + var(--chip-w) + var(--top-gap));
+}
+.controller-labels[data-wide-rows]
+  .stage-chip[data-placement="top"]:not([data-side]) {
+  top: max(
+    8px,
+    min(
+      var(--top-y),
+      calc(50cqh - var(--model-h) * var(--unit) - var(--chip-h) - 10px)
+    )
+  );
+}
+.controller-labels[data-wide-top]
+  .stage-chip[data-placement="top"]:not([data-side]) {
+  --top-pitch: min(
+    calc(var(--chip-w) + var(--top-gap)),
+    calc((100cqw - 2 * var(--top-inset)) / max(1, var(--top-count, 1)))
+  );
+  width: calc(var(--top-pitch) - var(--top-gap));
+  left: calc(50% + var(--offset) * var(--top-pitch));
+  top: max(
+    8px,
+    calc(50cqh - var(--model-h) * var(--unit) - var(--chip-h) - 10px)
+  );
+}
+.controller-labels[data-wide-rows]:not([data-wide-top])
+  .stage-chip[data-placement="top"]:not([data-side]) {
+  /* The row above a pair is narrower: its shoulders' leaders pass its ends. */
+  --chip-top-w: min(var(--top-w), var(--pair-top-w));
+  width: var(--chip-top-w);
+  left: calc(50% + var(--offset) * (var(--chip-top-w) + var(--top-gap)));
+}
+.controller-labels[data-wide-rows] .stage-chip[data-placement="bottom"] {
+  --row-pitch: min(
+    calc(var(--chip-w) + var(--top-gap)),
+    calc((100cqw - 2 * var(--bottom-inset)) / max(1, var(--row-count, 1)))
+  );
+  top: min(
+    calc(50cqh + var(--model-h) * var(--unit) + 10px),
+    calc(100% - 72px - var(--chip-h))
+  );
+}
+.controller-view:has(.editor-notice)
+  .controller-labels[data-wide-rows]
+  .stage-chip[data-placement="bottom"] {
+  top: min(
+    calc(50cqh + var(--model-h) * var(--unit) + 10px),
+    calc(100% - 112px - var(--chip-h))
+  );
+}
+
+/*
+ * A stick is one callout of two stacked cells (movement above, press below;
+ * each a .stage-chip button) that is --span slots tall: its first slot is
+ * --slot, the chips after it in the column start --span slots further down.
+ * One cell holds one line (the title), as the cell is about half a chip tall.
+ */
+.stage-stick {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cell-gap);
+  width: var(--chip-w);
+  height: calc(var(--chip-h) + (var(--span) - 1) * var(--pitch));
+  top: calc(50% + (var(--s) + (var(--span) - 1) / 2 - 4) * var(--pitch));
+  transform: translateY(-50%);
+}
+.stage-stick[data-placement="left"] {
+  left: var(--side-x);
+}
+.stage-stick[data-placement="right"] {
+  right: var(--side-x);
+}
+.stage-stick > .stage-chip {
+  position: relative;
+  flex: 1 1 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+}
+/* The two cells read as one button split in two: no gap, one shared edge
+   (the press cell overlaps the movement cell's bottom border), square inner
+   corners. The cell that is hovered, selected or lit sits on top (after the
+   chip states, below), so its border is not hidden under the other cell's. */
+.stage-stick > .stage-chip:first-child {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.stage-stick > .stage-chip:last-child {
+  margin-top: -1px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* Chip contents. */
+.stage-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #22252c;
+  box-shadow: inset 0 0 0 1px #30343d;
+  color: var(--face, #c9ced6);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.stage-glyph[data-shape="rect"] {
+  width: 30px;
+  border-radius: 7px;
+}
+.stage-glyph[data-shape="arrow"] {
+  border-radius: 7px;
+  font-size: 14px;
+}
+.stage-glyph > svg {
+  width: 13px;
+  height: 13px;
+}
+.stage-glyph[data-face="green"] {
+  --face: #7bd389;
+}
+.stage-glyph[data-face="red"] {
+  --face: #ff8a80;
+}
+.stage-glyph[data-face="blue"] {
+  --face: #6fb6ff;
+}
+.stage-glyph[data-face="yellow"] {
+  --face: #f5cf5b;
+}
+.stage-glyph[data-face="ps-blue"] {
+  --face: #8fb8ff;
+}
+.stage-glyph[data-face="pink"] {
+  --face: #f09ad6;
+}
+/* A control's icon (ADR-0013) is its own badge, without the disc. Its
+   artwork leaves a margin of its own, so it is drawn a little larger than the
+   box, which keeps the chip's layout. White paint is currentColor. */
+.stage-glyph[data-icon] {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  --pad-icon-highlight: var(--accent);
+}
+.stage-glyph[data-icon] > svg {
+  flex: none;
+  width: 116%;
+  height: 116%;
+  margin: -8%;
+}
+.stage-chip-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.stage-chip[data-placement="left"] .stage-chip-text,
+.stage-chip[data-side="left"] .stage-chip-text,
+.stage-chip[data-column="left"] .stage-chip-text {
+  align-items: flex-end;
+}
+/*
+ * Both lines are one line of inline content, so a shortcut that does not fit
+ * ends in "…": keycaps are atomic inlines, and the one that would be cut is
+ * hidden whole instead of showing half a key (a flex line cannot do this).
+ */
+.stage-chip-title,
+.stage-chip-detail {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage-chip-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.stage-chip-detail {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1;
+}
+/* A cell of a stick is about half a chip tall: its title only. */
+.stage-stick .stage-chip-detail {
+  display: none;
+}
+.stage-chip :is(.keycaps, .keycaps-chord) {
+  display: inline;
+}
+.stage-chip :is(.kc, .stage-script-tag) {
+  display: inline-flex;
+  vertical-align: middle;
+}
+/* The gaps the flex layout of .keycaps gave. */
+.stage-chip .kc + .kc {
+  margin-left: 3px;
+}
+.stage-chip .keycaps-sep {
+  margin: 0 3px;
+}
+.stage-chip-title > * + * {
+  margin-left: 4px;
+}
+.stage-chip-detail > * + * {
+  margin-left: 3px;
+}
+.stage-sep {
+  color: var(--text-4);
+}
+.stage-script-tag {
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(180, 156, 255, 0.12);
+  color: var(--violet);
+  font: 600 10px / 1 var(--mono);
+}
+/* A script (macro) a gesture runs; the warning colour when it is gone. */
+.stage-macro-icon {
+  display: inline;
+  vertical-align: middle;
+  color: var(--violet);
+}
+.stage-chip .stage-macro-missing,
+.stage-chip-detail-text[data-missing],
+.stage-chip[data-missing] .stage-chip-title {
+  color: #d9ae6a;
+}
+.stage-chip-pct {
+  flex: none;
+  color: var(--accent);
+  font: 600 11px / 1 var(--mono);
+}
+.stage-chip-lock {
+  flex: none;
+  display: grid;
+  color: var(--text-4);
+}
+.stage-chip-script {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(180, 156, 255, 0.16);
+  color: var(--violet);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Chip states. */
+.stage-chip:hover {
+  border-color: #3a3f4a;
+  background: #191b21;
+}
+.stage-chip[data-state="unbound"] {
+  border-style: dashed;
+  background: transparent;
+}
+.stage-chip[data-state="unbound"] .stage-glyph {
+  background: transparent;
+}
+.stage-chip[data-state="unbound"] .stage-chip-title,
+.stage-chip[data-state="unbound"] .stage-chip-detail {
+  color: var(--text-4);
+  font-weight: 500;
+}
+/* View and Menu switch sets and bind nothing (ADR-0012): a tag, not a button. */
+.stage-chip[data-state="function"] {
+  border-style: dotted;
+  background: transparent;
+  cursor: default;
+}
+.stage-chip[data-state="function"]:hover {
+  border-color: var(--border);
+  background: transparent;
+}
+.stage-chip[data-state="function"] .stage-chip-title {
+  color: var(--text-3);
+  font-weight: 500;
+}
+/*
+ * In the set of a function key: what the control does otherwise, greyed. The
+ * greying is a token color, not opacity, which would take the text below
+ * 4.5:1 (theme-contrast.test.ts). An unbound chip is already --text-4, and a
+ * script that is gone keeps its warning color.
+ */
+.stage-chip[data-inherited]:not([data-state="unbound"]):not([data-missing])
+.stage-chip-title,
+.stage-chip[data-inherited] .kc {
+  color: var(--text-3);
+}
+.stage-chip[data-active="true"] {
+  border-color: rgba(76, 194, 255, 0.6);
+}
+.stage-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  box-shadow: 0 0 0 3px rgba(76, 194, 255, 0.12);
+  color: var(--text);
+}
+.stage-chip[aria-pressed="true"] .stage-glyph,
+.stage-chip[data-active="true"] .stage-glyph {
+  background: var(--face, var(--accent));
+  box-shadow: none;
+  color: #0f1013;
+}
+/* A selected or lit icon takes the accent (a face button keeps its colour);
+   the d-pad's lit arm turns light so that it still shows. */
+.stage-chip[aria-pressed="true"] .stage-glyph[data-icon],
+.stage-chip[data-active="true"] .stage-glyph[data-icon] {
+  background: none;
+  color: var(--face, var(--accent));
+  --pad-icon-highlight: var(--text);
+}
+/* A stick cell in one of the states above sits over the other cell. */
+.stage-stick > .stage-chip:hover,
+.stage-stick > .stage-chip:focus-visible,
+.stage-stick > .stage-chip[aria-pressed="true"],
+.stage-stick > .stage-chip[data-active="true"] {
+  z-index: 1;
+}
+
+/*
+ * Dragging a chip onto another swaps their keys (chip-swap.ts). The chip being
+ * dragged stays where it is; a small picture of it follows the pointer
+ * (.stage-swap-ghost). On a controller with a function key every chip that
+ * takes part is split in two halves while dragging, the usual set on the left
+ * and the function set on the right, over the chip (hidden, so it keeps its
+ * size and nothing moves). No motion of its own, so nothing to switch off for
+ * reduced motion.
+ */
+.controller-3d[data-swapping],
+.controller-3d[data-swapping] .stage-chip {
+  cursor: grabbing;
+  user-select: none;
+}
+.stage-chip[data-drag-source] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.stage-chip[data-drop-target] {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+.stage-chip[data-drop-over] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  outline-style: solid;
+  box-shadow: 0 0 0 3px rgba(76, 194, 255, 0.12);
+}
+.stage-chip[data-split] > :not(.stage-split) {
+  visibility: hidden;
+}
+.stage-split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border-radius: inherit;
+  text-align: left;
+}
+.stage-half {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 7px;
+  background: var(--surface);
+}
+.stage-half[data-swap-set="function"] {
+  border-left: 1px solid var(--control-border);
+  background: var(--surface-2);
+}
+.stage-half-mark {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1;
+}
+.stage-half-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.stage-half[data-state="unbound"] .stage-half-title {
+  color: var(--text-4);
+  font-weight: 500;
+}
+.stage-half[data-drag-source] {
+  background: var(--accent-bg);
+}
+.stage-half[data-drop-target] {
+  outline: 1px dashed var(--accent);
+  outline-offset: -3px;
+}
+.stage-half[data-drop-over] {
+  background: var(--accent-bg);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* The picture that follows the pointer; in the body, so it is placed against
+   the window. */
+.stage-swap-ghost {
+  position: fixed;
+  z-index: 1000;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface-3);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Compact: one line. */
+@container stage (width < 860px) or (height < 600px) {
+  .stage-chip,
+  .stage-stick {
+    --s: var(--slot-compact, var(--slot));
+  }
+  .controller-labels {
+    --chip-h: 32px;
+    --chip-w: clamp(96px, 16cqw, 124px);
+    --pitch: 40px;
+    --cell-gap: 0px;
+    --corner-gap: 8px;
+    --corner-shift: 16px;
+    --top-w: clamp(88px, 14cqw, 112px);
+    --pair-top-w: 96px;
+    --top-gap: 8px;
+    --top-raise: 16px;
+    --top-y: clamp(8px, calc(22.6cqh - 44px), calc(50cqh - 196px));
+    --edge: 12px;
+    --model-gap: 16px;
+  }
+  .stage-chip {
+    gap: 7px;
+    padding: 0 8px 0 4px;
+    border-radius: 8px;
+    color: #c9ced6;
+  }
+  .stage-chip[data-placement="left"],
+  .stage-chip[data-side="left"],
+  .stage-chip[data-column="left"] {
+    padding: 0 4px 0 8px;
+  }
+  .stage-glyph {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .stage-glyph[data-shape="rect"] {
+    width: 24px;
+    border-radius: 6px;
+  }
+  .stage-glyph[data-shape="arrow"] {
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .stage-glyph > svg {
+    width: 11px;
+    height: 11px;
+  }
+  .stage-chip-title {
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .stage-half {
+    gap: 2px;
+    padding: 0 5px;
+  }
+  .stage-half-mark {
+    font-size: 9px;
+  }
+  .stage-half-title {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .stage-chip-detail {
+    display: none;
+  }
+  .stage-chip-script {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    font-size: 9.5px;
+  }
+  .stage-line-anchor {
+    r: 3.4px;
+  }
+  [data-bound="false"] > .stage-line-anchor {
+    r: 2.9px;
+  }
+  [data-active="true"] > .stage-line-anchor,
+  [data-selected="true"] > .stage-line-anchor {
+    r: 4.4px;
+  }
+}
+
+/* Mini: the control's badge only; the name stays in aria-label and title. */
+@container stage (width < 600px) or (height < 440px) {
+  .stage-chip,
+  .stage-stick {
+    --s: var(--slot-mini, var(--slot));
+  }
+  .controller-labels {
+    --chip-h: 30px;
+    --chip-w: 30px;
+    --pitch: 36px;
+    --cell-gap: 0px;
+    --corner-gap: 4px;
+    --corner-shift: 10px;
+    --top-w: 30px;
+    --pair-top-w: 30px;
+    --top-gap: 8px;
+    --top-raise: 12px;
+    --top-y: clamp(6px, calc(22.6cqh - 36px), calc(50cqh - 170px));
+    --edge: 8px;
+    --model-gap: 12px;
+  }
+  .stage-chip,
+  .stage-chip[data-placement="left"],
+  .stage-chip[data-side="left"],
+  .stage-chip[data-column="left"] {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+    border-radius: 9px;
+  }
+  .stage-chip-text,
+  .stage-chip-pct {
+    display: none;
+  }
+  /* Too small for words: a half is told from the other by its shade and
+     the line between, and set from unset by its dot (the title says which). */
+  .stage-half {
+    align-items: center;
+    padding: 0;
+  }
+  .stage-half-mark,
+  .stage-half-title {
+    display: none;
+  }
+  .stage-half::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-2);
+  }
+  .stage-half[data-state="unbound"]::after {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--text-4);
+  }
+  .stage-chip-lock {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    padding: 1px;
+    border-radius: 50%;
+    background: var(--bg);
+  }
+  .stage-chip-lock > svg {
+    width: 10px;
+    height: 10px;
+  }
+  .stage-glyph,
+  .stage-glyph[data-shape="rect"] {
+    width: 24px;
+    height: 24px;
+  }
+  .stage-chip-script {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 13px;
+    height: 13px;
+    border-radius: 4px;
+    background: #2b2640;
+    font-size: 8.5px;
+  }
+  .stage-line-anchor {
+    r: 3px;
+  }
+  [data-bound="false"] > .stage-line-anchor {
+    r: 2.5px;
+  }
+  [data-active="true"] > .stage-line-anchor,
+  [data-selected="true"] > .stage-line-anchor {
+    r: 4px;
+  }
+  .stage-line-end {
+    r: 1.6px;
+  }
+}
+
+.controller-hint {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 20px;
+  margin: 0;
+  text-align: center;
+  color: var(--text-4);
+  font-size: 12px;
+  pointer-events: none;
+}
+.controller-accessible-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  .stage-chip[data-active="true"] {
+    border-width: 3px;
+  }
+  /* The lit arm of a d-pad icon is only a colour (ADR-0013): keep the
+     icon's two colours, in system colours. */
+  .stage-glyph[data-icon] > svg {
+    forced-color-adjust: none;
+    color: CanvasText;
+    --pad-icon-highlight: Highlight;
+  }
+  .stage-chip[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  /* A drop target is only an outline and the one under the pointer a fill. */
+  .stage-chip[data-drop-target] {
+    outline: 1px dashed CanvasText;
+    outline-offset: 2px;
+  }
+  .stage-chip[data-drop-over] {
+    outline: 3px solid Highlight;
+    border-color: Highlight;
+  }
+  .stage-chip[data-drag-source] {
+    border: 3px solid Highlight;
+  }
+  /* Backgrounds are dropped: the halves keep the line between them and their
+     marks, and the marks of the other states are outlines. */
+  .stage-half[data-swap-set="function"] {
+    border-left: 1px solid CanvasText;
+  }
+  .stage-half[data-drag-source] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .stage-half[data-drop-target] {
+    outline: 1px dashed CanvasText;
+  }
+  .stage-half[data-drop-over] {
+    outline: 3px solid Highlight;
+  }
+  .stage-half::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .stage-half[data-state="unbound"]::after {
+    background: none;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .stage-swap-ghost {
+    border-color: Highlight;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+/* Stick, trigger and d-pad panels inside the key drawer. */
+.analog-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.analog-section,
+.analog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* Fieldsets that disable only the editing controls of a read-only profile.
+   Zero specificity, so a layout class on the same element (a section, the
+   presets) keeps its own box. */
+:where(.analog-fieldset) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.analog-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.analog-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.analog-caption {
+  margin: 0;
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.analog-spacer {
+  flex: 1;
+  min-width: 0;
+}
+.analog-mono {
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.analog-mono[data-active="true"] {
+  color: var(--accent);
+}
+
+/* Mode segments size to their text, so long labels fit a narrow drawer. */
+.segmented.analog-mode > button {
+  flex: 1 1 auto;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sensitivity: the live view and two sliders. */
+.analog-sensitivity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.analog-visual {
+  flex: none;
+  display: block;
+}
+.analog-v-ring {
+  fill: var(--field);
+  stroke: var(--border);
+}
+.analog-v-cross {
+  fill: none;
+  stroke: #1d2026;
+}
+.analog-v-tick {
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+}
+.analog-v-sector {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.analog-v-saturation {
+  fill: none;
+  stroke: #3a3f4a;
+  stroke-dasharray: 2 3;
+}
+.analog-v-outer {
+  fill: none;
+  stroke: var(--text-4);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.analog-visual[data-ring="outer"] .analog-v-outer {
+  stroke: var(--accent);
+}
+.analog-v-deadzone {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: #3a3f4a;
+}
+.analog-v-line {
+  stroke: var(--text-4);
+  stroke-width: 1.5;
+}
+.analog-v-halo {
+  fill: rgba(76, 194, 255, 0.18);
+}
+.analog-v-dot {
+  fill: var(--text-3);
+  stroke: var(--field);
+  stroke-width: 2;
+}
+.analog-visual[data-active="true"] .analog-v-line {
+  stroke: var(--accent);
+}
+.analog-visual[data-active="true"] .analog-v-dot {
+  fill: var(--accent);
+}
+.analog-sliders {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.analog-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.analog-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.analog-slider-head label {
+  color: var(--text-2);
+}
+.analog-readout {
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.analog-range {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.analog-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--analog-fill, 0%),
+    var(--border) var(--analog-fill, 0%)
+  );
+}
+.analog-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+/* The ring of the global :focus-visible stays; the thumb glows as well. */
+.analog-range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* Number fields: plain text next to a slider, boxed in setting rows. */
+.analog-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.analog-number {
+  width: 46px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.analog-number::-webkit-inner-spin-button,
+.analog-number::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.analog-number:hover {
+  border-color: var(--control-border);
+}
+.analog-number:focus {
+  border-color: var(--accent);
+  background: var(--field);
+  outline: none;
+}
+.analog-number[aria-invalid="true"] {
+  border-color: var(--red);
+}
+.analog-number:disabled,
+.analog-range:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.analog-unit {
+  color: var(--text-3);
+}
+.analog-value:not(.boxed) .analog-number {
+  padding-right: 2px;
+}
+.analog-value.boxed {
+  gap: 5px;
+}
+.analog-value.boxed .analog-number {
+  width: 64px;
+  height: 30px;
+  padding: 0 7px;
+  border-color: var(--control-border);
+  background: var(--field);
+}
+.analog-value.boxed .analog-number:hover {
+  border-color: var(--text-3);
+}
+.analog-value.boxed .analog-number:focus {
+  border-color: var(--accent);
+}
+.analog-value.boxed .analog-unit {
+  min-width: 18px;
+}
+/* A slider whose field takes four or five digits, such as px/s. */
+.analog-slider[data-wide] .analog-number {
+  width: 58px;
+}
+.analog-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Direction cells and binding rows. */
+.analog-presets {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.analog-chip-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.analog-chip-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.analog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  container-type: inline-size;
+}
+.analog-cell,
+.analog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #181a20;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+}
+.analog-cell {
+  height: auto;
+  min-height: 40px;
+  padding: 5px 10px;
+}
+.analog-row {
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 5px 12px;
+}
+.analog-cell:hover:not(:disabled),
+.analog-row:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.analog-cell[data-unset],
+.analog-row[data-unset] {
+  border-style: dashed;
+  border-color: #2e323b;
+  background: transparent;
+}
+.analog-cell[aria-expanded="true"],
+.analog-row[aria-expanded="true"] {
+  border-style: solid;
+  border-color: #5a606b;
+  background: var(--surface-3);
+}
+.analog-cell[data-active="true"],
+.analog-row[data-active="true"] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.analog-cell-arrow {
+  flex: none;
+  width: 14px;
+  color: var(--text-3);
+  font-size: 14px;
+  text-align: center;
+}
+.analog-cell[data-active="true"] .analog-cell-arrow,
+.analog-cell[aria-expanded="true"] .analog-cell-arrow {
+  color: var(--accent);
+}
+.analog-pressed {
+  flex: none;
+  color: var(--accent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* In a narrow drawer the highlight alone shows a pressed direction, so the
+   keys keep their room. */
+@container (max-width: 330px) {
+  .analog-cell .analog-pressed {
+    display: none;
+  }
+}
+.analog-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.analog-row-title {
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.analog-row[data-unset] .analog-row-title {
+  color: var(--text-2);
+}
+.analog-row-hint {
+  color: var(--text-4);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.analog-row-icon {
+  color: var(--text-3);
+}
+.analog-row-icon.add {
+  color: var(--accent);
+}
+.analog-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.analog-summary .keycaps {
+  min-width: 0;
+  row-gap: 3px;
+}
+.analog-summary .keycaps-chord {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.analog-summary-text,
+.analog-unset,
+.analog-script-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.analog-summary-text {
+  color: var(--text-2);
+}
+.analog-summary-macro > .ui-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--violet);
+}
+.analog-summary-macro[data-missing],
+.analog-summary-macro[data-missing] > .ui-icon {
+  color: #d9ae6a;
+}
+.analog-unset {
+  color: var(--text-4);
+  font-size: 12px;
+}
+.analog-script-label {
+  color: var(--violet);
+  font-size: 12px;
+}
+.analog-more {
+  flex: none;
+  color: var(--text-4);
+  font-size: 11px;
+}
+.analog-s {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--violet-bg);
+  color: var(--violet);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+/* The expanded editor of one direction or stage. */
+/* A rule on the left ties the editor to the cell above without a box around
+   the gesture cards, which have their own frames. */
+.analog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 0 4px 12px;
+  border-left: 2px solid #4a505c;
+}
+.analog-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.analog-card-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.analog-clear {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.analog-script-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(180, 156, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(180, 156, 255, 0.08);
+  color: #c9bdf0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.analog-card-body {
+  min-width: 0;
+}
+
+/* 高级 and setting rows. */
+.analog-panel > .disclosure {
+  border-top: 1px solid #22252c;
+}
+.analog-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 2px 0 8px;
+}
+.analog-params-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.analog-params-row > .analog-caption:first-child {
+  flex: 1;
+}
+.analog-setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.analog-setting.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.analog-setting-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.analog-setting-text label,
+.analog-setting-label {
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* Trigger pressure bar with the press and release points. */
+.analog-bar {
+  position: relative;
+  height: 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--field);
+}
+.analog-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--text-4);
+}
+.analog-bar[data-active="true"] .analog-bar-fill {
+  background: var(--accent);
+}
+.analog-bar-mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+}
+.analog-bar-mark[data-kind="release"] {
+  background: var(--text-3);
+}
+.analog-bar-mark[data-kind="full"] {
+  background: var(--accent);
+}
+
+/* Confirmation dialogs. */
+.analog-dialog-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.analog-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.analog-change-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.analog-change-name {
+  min-width: 40px;
+  color: var(--text);
+}
+/* The setting a preset replaces, dimmer than the new one: a token color, not
+   opacity, which would take the text below 4.5:1. */
+.analog-change-old {
+  display: inline-flex;
+  min-width: 0;
+  color: var(--text-3);
+}
+.analog-change-old :is(.analog-summary-text, .kc) {
+  color: var(--text-3);
+}
+.analog-change-to {
+  color: var(--text-4);
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  .analog-bar {
+    border-color: ButtonText;
+  }
+  .analog-bar-fill,
+  .analog-bar[data-active="true"] .analog-bar-fill {
+    background: Highlight;
+  }
+  .analog-bar-mark {
+    background: ButtonText;
+  }
+  .analog-bar-mark[data-kind="release"] {
+    background: GrayText;
+  }
+  .analog-bar-mark[data-kind="full"] {
+    background: Highlight;
+  }
+  /* The gradient is dropped: the track is one line and the thumb says where. */
+  .analog-range::-webkit-slider-runnable-track {
+    background: ButtonText;
+  }
+  .analog-range::-webkit-slider-thumb {
+    border: 1px solid ButtonText;
+    background: Highlight;
+  }
+  .analog-range:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .analog-number:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .analog-cell[aria-expanded="true"],
+  .analog-row[aria-expanded="true"],
+  .analog-cell[data-active="true"],
+  .analog-row[data-active="true"] {
+    border-width: 2px;
+  }
+}
+/* Key drawer: one control, its gestures and their settings. */
+.drawer {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+/* Header: glyph, name, profile, key actions and close. */
+.drawer-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 12px 14px 16px;
+  border-bottom: 1px solid #22252c;
+}
+.drawer-glyph {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #22252c;
+  box-shadow: inset 0 0 0 1px #30343d;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* A control's icon (ADR-0013) is its own badge, without the disc, and is
+   drawn a little larger than the box: its artwork leaves a margin. An svg
+   that has only a viewBox has no size of its own. */
+.drawer-glyph[data-icon] {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  --pad-icon-highlight: var(--accent);
+}
+.drawer-glyph > svg {
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+.drawer-glyph[data-shape="square"] {
+  border-radius: 10px;
+}
+.drawer-glyph[data-size="medium"] {
+  font-size: 12.5px;
+}
+.drawer-glyph[data-size="small"] {
+  font-size: 10px;
+  letter-spacing: -0.02em;
+}
+.drawer-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.drawer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 30px;
+}
+.drawer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+}
+/* The heading takes focus when the drawer opens; ring it only for keyboard use. */
+.drawer-title:focus:not(:focus-visible) {
+  outline: none;
+}
+.drawer-title:focus-visible {
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.icon-btn.bare.drawer-pencil {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-4);
+}
+.icon-btn.bare.drawer-pencil:hover:not(:disabled) {
+  color: var(--text);
+}
+.input.drawer-rename {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.drawer-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* A long profile name ends in an ellipsis; the 脚本 chip stays visible. */
+.drawer-subtitle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag.drawer-script-chip {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+/* Scrolling body. */
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.drawer-body > .notice {
+  flex: none;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.drawer-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.input.drawer-label-input {
+  height: 38px;
+  font-size: 13.5px;
+}
+.drawer-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(95, 211, 160, 0.08);
+  color: var(--green);
+  font-size: 12px;
+}
+.drawer-empty {
+  padding: 2px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.drawer-muted {
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.drawer-hint,
+.drawer-warning,
+.drawer-script-conflict {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.drawer-hint > .ui-icon,
+.drawer-warning > .ui-icon,
+.drawer-script-conflict > .ui-icon {
+  margin-top: 2px;
+}
+.drawer-warning,
+.drawer-script-conflict {
+  color: #d9ae6a;
+}
+.drawer-dialog-text {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Gesture list. */
+.drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.drawer-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+}
+.btn-ghost.drawer-link {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12.5px;
+}
+.btn-ghost.drawer-link:hover:not(:disabled) {
+  background: rgba(76, 194, 255, 0.1);
+  color: #6dceff;
+}
+.btn-ghost.drawer-link {
+  align-self: flex-start;
+  margin-left: -8px;
+}
+.drawer-section .menu {
+  min-width: 250px;
+}
+.drawer-gesture {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #181a20;
+}
+.drawer-gesture[data-open="true"] {
+  border-color: var(--border-strong);
+}
+.drawer-gesture-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.drawer-gesture-chevron {
+  color: var(--text-3);
+}
+.drawer-gesture-head:hover .drawer-gesture-chevron {
+  color: var(--text);
+}
+.drawer-gesture-name {
+  flex: none;
+  min-width: 34px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.drawer-gesture-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.drawer-gesture-summary .keycaps {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.drawer-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #c9ced6;
+  font-size: 12.5px;
+}
+.drawer-summary-empty {
+  color: var(--text-4);
+  font-size: 12.5px;
+}
+.drawer-summary-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.drawer-summary-locked > .ui-icon {
+  flex: none;
+}
+/* The text ends in an ellipsis but keeps the dimmed locked colour. */
+.drawer-summary-locked .drawer-summary-text {
+  color: inherit;
+}
+/* A script (macro) a gesture runs; a warning colour when it is gone. */
+.drawer-summary-macro {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.drawer-summary-macro .drawer-summary-text {
+  color: inherit;
+}
+.drawer-summary-macro[data-missing] {
+  color: #d9ae6a;
+}
+.drawer-macro-icon {
+  flex: none;
+  color: var(--violet);
+}
+.drawer-macro-missing {
+  flex: none;
+}
+.tag.drawer-delay-tag {
+  flex: none;
+}
+.drawer-gesture-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid #262a31;
+}
+.btn-ghost.drawer-remove {
+  align-self: flex-start;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.btn-ghost.drawer-remove:hover:not(:disabled),
+.btn-ghost.drawer-remove:focus-visible {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+/* Action editors. */
+.drawer-action,
+.drawer-keys,
+.drawer-macro-fields,
+.drawer-profile-fields,
+.drawer-sequence {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drawer-sequence {
+  gap: 8px;
+}
+.drawer-shortcut {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.drawer-capture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--field);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.drawer-shortcut[data-active="true"] .drawer-capture {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(76, 194, 255, 0.12);
+}
+/* Basis auto: a long chord keeps its width and the button wraps below it,
+   instead of the keycaps stacking one per line beside the button. */
+.drawer-capture-keys {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.drawer-capture-empty {
+  color: var(--text-4);
+  font-size: 12.5px;
+}
+.drawer-capture-wait {
+  color: var(--accent);
+  font-size: 12.5px;
+}
+.btn.drawer-capture-btn {
+  height: 36px;
+  padding: 0 12px;
+}
+/* The capture button stays at the right end, also when it wraps below a long
+   chord. */
+.drawer-capture-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* A click on the field starts the recording like its button (ADR-0013). */
+.drawer-shortcut:not([data-active="true"]) .drawer-capture {
+  cursor: pointer;
+}
+.drawer-rec-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff6b6b;
+}
+[data-active="true"] .drawer-rec-dot {
+  animation: drawer-pulse 1s ease-in-out infinite;
+}
+@keyframes drawer-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-active="true"] .drawer-rec-dot {
+    animation: none;
+  }
+  .drawer-capture {
+    transition: none;
+  }
+}
+.drawer-manual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+.drawer-sequence-preview {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field);
+}
+.drawer-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawer-step-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 2px 2px 2px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--field);
+}
+.drawer-step[data-active="true"] .drawer-step-row {
+  border-color: var(--accent);
+}
+.drawer-step-label {
+  flex: none;
+  margin-right: 8px;
+  color: var(--text-4);
+  font-size: 12px;
+}
+.drawer-step-keys {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.drawer-step:not([data-active="true"]) .drawer-step-keys {
+  cursor: pointer;
+}
+.drawer-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.drawer-option-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.drawer-option-label {
+  color: #c9ced6;
+  font-size: 12.5px;
+}
+.drawer-option-hint {
+  color: var(--text-4);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.drawer-number {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.drawer-number-label {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.drawer-number .input-number {
+  width: 100%;
+  height: 32px;
+  text-align: left;
+}
+/* A unit at the end of the field, inside its box. */
+.drawer-number-box {
+  position: relative;
+  display: block;
+}
+.drawer-number-box .input-number {
+  padding-right: 28px;
+}
+.drawer-number-unit {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* The script picker: no scripts yet, or one with an error. */
+.drawer-macro-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.drawer-macro-error {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.drawer-macro-error:focus-visible > span,
+.drawer-macro-error:hover:not(:disabled) > span {
+  text-decoration: underline;
+}
+
+/* Layer actions from the file: shown, not edited. */
+.drawer-locked-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.drawer-locked {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed #2e323b;
+  border-radius: 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.drawer-locked > .ui-icon {
+  margin-top: 2px;
+}
+.drawer-locked-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* A profile ID has no break points; wrap it inside the drawer. */
+.drawer-locked-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Script ownership. */
+.drawer-script {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(180, 156, 255, 0.28);
+  border-radius: 12px;
+  background: rgba(180, 156, 255, 0.08);
+}
+.drawer-script[data-owned="false"] {
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+.drawer-script-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.drawer-script-badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(180, 156, 255, 0.18);
+  color: var(--violet);
+  font-weight: 700;
+}
+.drawer-script-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+}
+.drawer-script-title {
+  color: #e4dbff;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.drawer-script[data-owned="false"] .drawer-script-title {
+  color: var(--text);
+}
+.drawer-script-desc {
+  color: #b9aed8;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.drawer-script[data-owned="false"] .drawer-script-desc {
+  color: var(--text-3);
+}
+.drawer-script-actions {
+  display: flex;
+  gap: 8px;
+  padding-left: 40px;
+}
+.btn-ghost.drawer-script-link {
+  height: 30px;
+  margin-left: -10px;
+  padding: 0 10px;
+  color: #b9aed8;
+}
+.drawer-script[data-owned="false"] .btn-ghost.drawer-script-link {
+  color: var(--text-2);
+}
+.btn-ghost.drawer-script-link:hover:not(:disabled) {
+  background: rgba(180, 156, 255, 0.12);
+  color: #e4dbff;
+}
+.drawer-script-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #181a20;
+}
+.drawer-script-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-top: 1px solid #1f2228;
+}
+.drawer-script-row:first-child {
+  border-top: 0;
+}
+.drawer-script-gesture {
+  flex: none;
+  min-width: 34px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.drawer-script-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c9ced6;
+  font-size: 12.5px;
+}
+
+/* Validation results for this control. */
+.drawer-diagnostics {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawer-diagnostic {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 138, 128, 0.3);
+  border-radius: 10px;
+  background: var(--red-bg);
+  color: #f0b3ae;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.drawer-diagnostic > .ui-icon {
+  margin-top: 2px;
+}
+.drawer-diagnostic[data-severity="warning"] {
+  border-color: rgba(242, 179, 91, 0.28);
+  background: rgba(242, 179, 91, 0.07);
+  color: #d9ae6a;
+}
+.drawer-diagnostic strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Trigger/d-pad settings and "高级" at the bottom of the body. */
+.drawer-advanced,
+.drawer-extra {
+  flex: none;
+  border-top: 1px solid #22252c;
+}
+.drawer-section + .drawer-advanced,
+.drawer-section + .drawer-extra {
+  margin-top: auto;
+}
+.drawer-advanced + .drawer-extra,
+.drawer-extra + .drawer-advanced {
+  margin-top: -16px;
+}
+.drawer-advanced .disclosure-body,
+.drawer-extra .disclosure-body {
+  padding: 4px 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .drawer-header {
+    gap: 10px;
+    padding: 14px 10px 12px 12px;
+  }
+  .drawer-body {
+    padding: 14px 12px;
+  }
+  .drawer-gesture-body {
+    padding: 12px;
+  }
+}
+
+/* The steps of a sequence that are not a shortcut: a wait and a text,
+   the box a text is written in, and the line that reads the sequence. */
+.drawer-keys > .menu-anchor .menu {
+  min-width: 150px;
+}
+.drawer-step-body {
+  flex: 1;
+  min-width: 0;
+}
+.drawer-step-wait {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.drawer-step-wait .input-number {
+  width: 96px;
+  height: 28px;
+  padding-right: 28px;
+}
+.drawer-step-wait .drawer-number-unit {
+  right: auto;
+  left: 70px;
+}
+/* A text step is a box: its row of name and buttons, then the text under it
+   across the whole width. */
+.drawer-step[data-kind="text"] {
+  gap: 0;
+  padding-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field);
+}
+.drawer-preview-steps {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.drawer-preview-note {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* The action types are five on a press or a hold; in the narrow drawer they
+   go on a second row instead of running over its edge. */
+.drawer-action > .segmented {
+  flex-wrap: wrap;
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  /* The lit arm of a d-pad icon is only a colour (ADR-0013). */
+  .drawer-glyph[data-icon] > svg {
+    forced-color-adjust: none;
+    color: CanvasText;
+    --pad-icon-highlight: Highlight;
+  }
+  .drawer-shortcut[data-active="true"] .drawer-capture,
+  .drawer-step[data-active="true"] .drawer-step-row {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .drawer-rec-dot {
+    background: CanvasText;
+  }
+}
+/* Controller stage + key drawer layout, and the floating editor notice. */
+.controller-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* At 150% and 200% zoom the smallest window is a few hundred CSS pixels
+     wide: the stage keeps the size its labels were laid out for and the
+     page scrolls, instead of cutting the controller off. */
+  overflow: auto;
+}
+.controller-workspace[data-editing="true"] {
+  grid-template-columns: minmax(440px, 1fr) clamp(330px, 34vw, 400px);
+}
+.controller-view {
+  position: relative;
+  min-width: 440px;
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+}
+.drawer-host {
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 12px 12px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The bottom of the stage, where the hint is: the key preview line above
+   the editor notice. Clicks pass through to the controller. */
+.workspace-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 20;
+  width: min(560px, calc(100% - 32px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+.editor-notice-host {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.editor-notice-host > * {
+  pointer-events: auto;
+}
+/* What the last press sends, while padmate is in front. */
+.key-preview {
+  align-self: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.key-preview[data-shown="true"] {
+  opacity: 1;
+  transition-duration: 0.1s;
+}
+.key-preview-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--violet);
+}
+.key-preview:empty {
+  padding: 0;
+  border-width: 0;
+}
+.key-preview-control {
+  display: inline-flex;
+  vertical-align: -4px;
+}
+/* A pad control as the pad shows it: a vendored icon, or SVG shapes
+   with letters from data-label, colours from the theme. */
+.control-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+.control-icon > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* A vendored icon (ADR-0013) is drawn larger than the shapes below: its
+   artwork leaves a margin inside its box. White paint is currentColor. */
+.control-icon[data-kind="art"] {
+  width: 22px;
+  height: 22px;
+  margin: -2px 0;
+  color: var(--face, var(--text));
+  --pad-icon-highlight: var(--accent);
+}
+@media (forced-colors: active) {
+  /* The lit arm of a d-pad icon is only a colour. */
+  .control-icon[data-kind="art"] > svg {
+    forced-color-adjust: none;
+    color: CanvasText;
+    --pad-icon-highlight: Highlight;
+  }
+}
+.control-icon[data-label]::after {
+  content: attr(data-label);
+  grid-area: 1 / 1;
+  color: var(--face, var(--text));
+}
+.control-icon[data-face="green"] {
+  --face: var(--green);
+}
+.control-icon[data-face="red"] {
+  --face: var(--red);
+}
+.control-icon[data-face="blue"] {
+  --face: var(--accent);
+}
+.control-icon[data-face="yellow"] {
+  --face: var(--amber);
+}
+.control-icon[data-face="pink"] {
+  --face: var(--pink);
+}
+.control-icon-disc {
+  fill: var(--surface-3);
+  stroke: var(--face, var(--text-3));
+  stroke-width: 1.4;
+}
+.control-icon-glyph {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.control-icon-glyph[data-solid="true"] {
+  fill: var(--text);
+  stroke-width: 1;
+}
+.control-icon-part {
+  fill: var(--surface-3);
+  stroke: var(--text-3);
+  stroke-width: 1.2;
+}
+.control-icon-part[data-lit="true"],
+.control-icon-arrow {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.control-icon[data-pushed]::after {
+  font-size: 8px;
+}
+.control-icon[data-kind="badge"] {
+  width: auto;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .key-preview,
+  .key-preview[data-shown="true"] {
+    transition: none;
+  }
+}
+.editor-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid rgba(242, 179, 91, 0.35);
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.editor-notice[data-state="error"] {
+  border-color: rgba(255, 138, 128, 0.35);
+}
+.editor-notice-text {
+  flex: 1;
+  min-width: 0;
+  color: #c9ced6;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.editor-notice .ui-icon.warning,
+.editor-problems .ui-icon.warning {
+  color: var(--amber);
+}
+.editor-notice .ui-icon.error,
+.editor-problems .ui-icon.error {
+  color: var(--red);
+}
+.editor-problems-toggle {
+  color: var(--amber);
+}
+.editor-problems {
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid #2e323b;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+}
+.editor-problems > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+}
+.editor-problems > button:hover {
+  background: var(--surface-3);
+}
+.editor-problems .ui-icon {
+  margin-top: 2px;
+}
+.editor-problem-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.editor-problem-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The switch between the usual keys and the sets of the function keys. */
+.key-view-bar {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px 0;
+}
+
+/* 呼出轮盘快捷键: the third key view, two wheels (one per stick). */
+.wheel-workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px clamp(16px, 4vw, 48px) 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.wheel-intro h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.wheel-intro p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+  max-width: 760px;
+}
+.wheel-intro .wheel-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.wheel-feature-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  max-width: 760px;
+  box-sizing: border-box;
+}
+.wheel-feature-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.wheel-feature-toggle-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.wheel-feature-toggle-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.wheel-feature-toggle .switch {
+  flex: none;
+}
+.wheel-settings {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(
+    155deg,
+    rgba(43, 58, 58, 0.32),
+    rgba(19, 28, 29, 0.18)
+  );
+  padding: 14px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wheel-settings h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.wheel-setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.wheel-setting-label {
+  min-width: 72px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.wheel-segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(7, 10, 16, 0.28);
+}
+.wheel-segment button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.wheel-segment button:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+.wheel-segment button.is-on {
+  background: #72e8c8;
+  color: #06241c;
+  font-weight: 600;
+}
+.wheel-setting-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-3);
+  max-width: 760px;
+}
+.wheel-position-value {
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.wheel-position {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+.wheel-position-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      circle at 22% 20%,
+      rgba(114, 232, 200, 0.14),
+      transparent 42%
+    ),
+    linear-gradient(140deg, #1b2731 0%, #0e141b 58%, #131c25 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.wheel-position-board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.045),
+    transparent 30%
+  );
+  pointer-events: none;
+}
+.wheel-position-board-label {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 1;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: rgba(200, 214, 226, 0.58);
+  pointer-events: none;
+}
+.wheel-position-board-dots {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.wheel-position-board-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+.wheel-position-handle {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 62px;
+  height: 68px;
+  padding: 0;
+  border: 1px solid rgba(114, 232, 200, 0.75);
+  border-radius: 12px;
+  background: linear-gradient(
+    150deg,
+    rgba(24, 38, 42, 0.93),
+    rgba(12, 18, 24, 0.93)
+  );
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.45),
+    inset 0 1px rgba(255, 255, 255, 0.08);
+  color: #effaf5;
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+.wheel-position-handle:active {
+  cursor: grabbing;
+}
+.wheel-position-handle:focus-visible {
+  outline: 2px solid #72e8c8;
+  outline-offset: 2px;
+}
+.wheel-position-handle-ring {
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 6px solid rgba(114, 232, 200, 0.72);
+  border-right-color: rgba(114, 232, 200, 0.2);
+  border-radius: 50%;
+  transform: rotate(-25deg);
+}
+.wheel-position-handle-word {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+.wheel-position-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.wheel-position-slider {
+  display: flex;
+  flex: 1 1 170px;
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.wheel-position-slider input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #72e8c8;
+}
+.wheel-position-slider output {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.wheel-position-reset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.wheel-position-reset:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.wheel-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.wheel-check input {
+  accent-color: #72e8c8;
+}
+.wheel-empty {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.wheel-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.wheel-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.wheel-card h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.wheel-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wheel-card-count {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.wheel-diagonals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.wheel-diagonal-toggle {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.wheel-diagonal-toggle button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #72e8c8;
+  font: inherit;
+  cursor: pointer;
+}
+.wheel-diagonal-toggle button:hover {
+  text-decoration: underline;
+}
+.wheel-cross {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    ". up"
+    "left right"
+    "down .";
+  gap: 10px 12px;
+}
+.wheel-dir {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  min-width: 0;
+}
+.wheel-dir-up {
+  grid-area: up;
+}
+.wheel-dir-left {
+  grid-area: left;
+}
+.wheel-dir-right {
+  grid-area: right;
+}
+.wheel-dir-down {
+  grid-area: down;
+}
+.wheel-shortcut-input {
+  height: 34px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.wheel-name-input {
+  height: 30px;
+  font-size: 12px;
+}
+.wheel-name-input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.wheel-capture-field {
+  position: relative;
+  display: flex;
+}
+.wheel-capture-field .wheel-shortcut-input {
+  width: 100%;
+  padding-right: 28px;
+  cursor: pointer;
+}
+.wheel-shortcut-input[data-capturing="true"] {
+  border-color: var(--accent, #9a8cff);
+  cursor: text;
+}
+.wheel-capture-clear {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wheel-capture-clear:hover {
+  color: var(--text-1);
+  background: var(--bg-hover, rgba(255, 255, 255, 0.06));
+}
+.wheel-shortcut-input[aria-invalid="true"] {
+  border-color: var(--red, rgba(255, 138, 128, 0.6));
+}
+.wheel-shortcut-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Profiles page: profile cards with the icons
+   of their apps, the fixed default first, and the library dialogs. Colors
+   come from theme.css. */
+.page-column-profiles {
+  max-width: 1000px;
+  padding: 28px 24px 48px;
+  gap: 22px;
+}
+
+/* The administrator warning stays in view while the page scrolls; it covers
+   the content, so its background is opaque. */
+.profiles-float {
+  position: sticky;
+  top: 12px;
+  z-index: 4;
+  margin-bottom: -6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.profiles-float .notice {
+  align-items: center;
+  box-shadow: var(--shadow-pop);
+}
+.profiles-float .notice > .ui-icon {
+  margin-top: 0;
+}
+.profiles-float .notice.warning {
+  background:
+    linear-gradient(rgba(242, 179, 91, 0.1), rgba(242, 179, 91, 0.1)),
+    var(--surface);
+}
+
+.profiles-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.profiles-head .section-title {
+  margin: 0 0 0 4px;
+}
+.profiles-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profiles-head .btn-primary,
+.profiles-head .btn {
+  height: 30px;
+  padding: 0 14px 0 12px;
+  gap: 6px;
+}
+.profiles-empty {
+  padding: 22px 18px;
+  color: var(--text-4);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* One column in a narrow window, two when each card keeps 400px. */
+.profiles-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 12px;
+}
+/* Cards in one row share a height. */
+.profiles-grid > li {
+  min-width: 0;
+  display: flex;
+}
+.profile-card {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 10px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.profile-card[data-active="true"] {
+  border-color: rgba(76, 194, 255, 0.3);
+}
+.profile-card[data-flash="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.profile-card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 32px;
+}
+.profile-card-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-card-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.profile-card-title .tag {
+  flex: none;
+}
+/* The card's two icon buttons: .icon-btn.bare sets the size. */
+.icon-btn.profile-card-edit {
+  color: var(--text);
+}
+.profile-card-problem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--amber);
+  font-size: 12px;
+}
+.profile-card-apps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding-right: 8px;
+}
+.profile-card-label {
+  padding-top: 15px;
+  color: var(--text-4);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.profile-card-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* Bound apps as large icons: the icon opens a small menu; the name
+   is its tooltip. A binding that is off is greyed. */
+.app-icons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* One icon row high even without icons, so 用于 lines up with the
+     添加软件 button on a card that binds nothing yet. */
+  min-height: 48px;
+}
+.app-icon {
+  display: inline-flex;
+  transition: opacity 120ms ease;
+}
+.app-icon-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+}
+button.app-icon-button:hover,
+button.app-icon-button[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--surface-3);
+}
+.app-icon-image {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  pointer-events: none;
+}
+/* The generic application icon of an app without an icon of its own. */
+.app-icon-generic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.app-icon[data-enabled="false"] .app-icon-image,
+.app-icon[data-enabled="false"] .app-icon-generic {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+/* Switching off: the bindings stay, but nothing follows them now. */
+.page-column-profiles[data-switching="off"] .app-icon {
+  opacity: 0.5;
+}
+.page-column-profiles[data-switching="off"] .app-icon:hover,
+.page-column-profiles[data-switching="off"] .app-icon:focus-within {
+  opacity: 1;
+}
+
+.app-add-anchor {
+  display: inline-flex;
+}
+.app-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px 0 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app-add:hover:not(:disabled),
+.app-add[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.app-add-anchor .menu {
+  max-width: min(340px, calc(100vw - 120px));
+}
+.app-add-anchor .menu-item {
+  font-family: inherit;
+}
+
+/* The save pill also carries short messages ("已绑定 krita.exe"). */
+.page-autosave.profiles-pill {
+  max-width: calc(100% - 32px);
+}
+.page-autosave.profiles-pill[data-state="info"] .page-autosave-icon {
+  color: var(--accent);
+}
+
+/* Dialogs. */
+.profile-dialog {
+  width: min(440px, calc(100vw - 48px));
+}
+.profile-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.btn.btn-danger {
+  border-color: rgba(255, 138, 128, 0.35);
+  background: var(--red-bg);
+}
+.btn.btn-danger:hover:not(:disabled) {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* 从已安装的软件中选择…: a searchable list of apps with icons. */
+.app-choose-dialog {
+  width: min(480px, calc(100vw - 48px));
+}
+.app-choose-dialog .dialog-body {
+  gap: 12px;
+}
+.app-choose-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 120px;
+  max-height: min(46vh, 380px);
+  margin: 0 -8px;
+  padding: 0 8px;
+  overflow-y: auto;
+}
+.app-choose-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-choose-heading {
+  margin: 0 0 4px;
+  color: var(--text-4);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.app-choose-note {
+  margin: 0;
+  color: var(--text-4);
+  font-size: 12.5px;
+}
+.app-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.app-choice:hover,
+.app-choice:focus-visible {
+  background: var(--surface-3);
+}
+/* The background alone is 1.16:1 against the dialog: the ring shows the focus. */
+.app-choice:focus-visible {
+  outline-offset: -2px;
+}
+.app-choice-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.app-choice-icon:has(img) {
+  border-color: transparent;
+  background: transparent;
+}
+.app-choice-icon img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.app-choice-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-choice-exe {
+  flex: none;
+  color: var(--text-4);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.app-choice-hint {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-4);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* The report of an AntiMicroX import. */
+.amgp-report-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+.report-group h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.report-group[data-severity="dropped"] h3 {
+  color: var(--red);
+}
+.report-group[data-severity="approximate"] h3 {
+  color: var(--amber);
+}
+.report-lines {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.report-lines li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.report-where {
+  flex: none;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.report-message {
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  .app-choice:hover {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .app-choice:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .profile-card[data-active="true"] {
+    border-color: Highlight;
+  }
+  .profile-card[data-flash="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+/* Settings, Scripts and Logs pages and the empty states (ADR-0012).
+   The page frame (.page-content) never scrolls; each page scrolls inside
+   .page-scroll. Colors come from theme.css. */
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+/* Centers an empty state that scrolls when the window is short. */
+.page-scroll-center {
+  display: flex;
+  flex-direction: column;
+}
+.page-column {
+  width: 100%;
+  min-height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.page-column-settings {
+  max-width: 728px;
+  padding: 28px 24px 48px;
+  gap: 26px;
+}
+.page-column-scripts {
+  max-width: 808px;
+  padding: 28px 24px 48px;
+  gap: 16px;
+}
+.page-column-logs {
+  padding: 20px 20px 32px;
+  gap: 14px;
+}
+.page-hint {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.page-footnote {
+  color: var(--text-4);
+  font-size: 12px;
+}
+.page-spacer {
+  flex: 1;
+}
+.page-mono-message {
+  font: 12px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Settings. The save state floats over the page frame so it never moves
+   the rows; it is empty and invisible while idle. */
+.page-autosave {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #2e323b;
+  border-radius: 15px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.page-autosave[data-state="idle"] {
+  opacity: 0;
+}
+.page-autosave[data-state="saved"] .page-autosave-icon {
+  color: var(--green);
+}
+.page-autosave[data-state="failed"] {
+  color: var(--red);
+}
+.page-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.page-section .row-title .tag {
+  font-weight: 500;
+}
+.select.page-select {
+  flex: none;
+  width: 148px;
+  height: 32px;
+  font-size: 12.5px;
+}
+/* A choice among the keys of a controller (ADR-0013): each is the icon the
+   controller shows, then the name. */
+.segmented.control-choice > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.page-row-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* A slider and its value in a settings row (the overlay's opacity);
+   the slider itself is styled with the calibration sliders, below. */
+.page-range {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.page-range-value {
+  min-width: 4ch;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-align: right;
+}
+.page-section .number-with-unit {
+  flex: none;
+}
+.page-section .input-number {
+  height: 32px;
+  font-size: 12.5px;
+}
+.page-section .input-number[aria-invalid="true"] {
+  border-color: rgba(255, 138, 128, 0.6);
+}
+.page-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* Settings → 手柄设置 (ADR-0017): a controller's name with its tags, the
+   small heading of its feedback switches, and the fold of the controllers
+   that are not connected. */
+.pad-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 8px 4px;
+}
+.pad-heading .section-title {
+  margin: 0;
+}
+.row.pad-subhead {
+  min-height: 40px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.pad-subhead .row-title {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.pad-others {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding-top: 8px;
+}
+/* What a controller's row says about it, under its name (the identify
+   note); the same size as a hint, which the rows otherwise do without. */
+.row-note {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.page-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Scripts: 新建 and 导入 on top, then one card per script
+   of the active profile, missing files and the legacy script last. */
+.page-macro-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.page-macro-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.page-macro {
+  padding: 12px 10px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.page-macro[data-tone="error"] {
+  border-color: #4a2f33;
+}
+.page-macro-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.page-macro-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: #1e2127;
+  color: var(--violet);
+}
+.page-macro-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.page-macro-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-macro-tag {
+  /* A legacy script's tag names its profile, which can be long. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #22252c;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+.page-macro-uses {
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.page-macro-uses[data-warning="true"] {
+  color: #d9ae6a;
+}
+.page-macro-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 42px;
+}
+.page-macro-error-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.page-macro-error-row .btn-ghost {
+  flex: none;
+  height: 26px;
+  font-size: 12px;
+}
+.page-macro-error-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.page-macro-error-toggle:disabled {
+  cursor: default;
+}
+.page-macro-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.page-macro-error-label {
+  flex: none;
+  color: var(--red);
+}
+.page-macro-error-first {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.page-macro-error pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid #262a31;
+  border-radius: 8px;
+  background: var(--field);
+  color: #f0b3ae;
+  font: 12px / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.page-macro-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 2px;
+}
+.page-macro-empty h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.page-macro-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.page-macro-form-error {
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Logs. */
+.page-logs-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: -8px 0 0;
+  padding: 8px 0 4px;
+  background: var(--bg);
+}
+.page-search {
+  flex: 1 1 180px;
+  max-width: 300px;
+  min-width: 160px;
+  height: 34px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-4);
+}
+.page-search:focus-within {
+  border-color: var(--accent);
+}
+.page-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.page-search input::placeholder {
+  color: var(--text-4);
+}
+.page-search input::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(0.8);
+}
+.segmented.page-seg {
+  flex: none;
+  background: var(--surface);
+}
+.page-count {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.page-count[data-level="error"] {
+  color: var(--red);
+}
+.page-count[data-level="warn"] {
+  color: var(--amber);
+}
+.page-log-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #23262d;
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.page-log-list > li + li {
+  border-top: 1px solid #1a1d22;
+}
+.page-log-list > li[data-expanded="true"] {
+  background: var(--surface-2);
+}
+.page-log-row {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  background: transparent;
+  color: #dadee4;
+  font-size: 12.5px;
+  text-align: left;
+}
+.page-log-row:hover {
+  background: #191b20;
+}
+.page-log-row:focus-visible {
+  outline-offset: -2px;
+}
+.page-log-time {
+  flex: none;
+  width: 64px;
+  color: var(--text-4);
+  font: 12px var(--mono);
+}
+.page-log-level {
+  flex: none;
+  width: 46px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: #1e2127;
+  color: var(--text-3);
+  font: 600 10.5px / 1 var(--mono);
+}
+.page-log-level[data-level="warn"] {
+  background: rgba(242, 179, 91, 0.12);
+  color: var(--amber);
+}
+.page-log-level[data-level="error"] {
+  background: rgba(255, 138, 128, 0.12);
+  color: var(--red);
+}
+.page-log-level[data-level="debug"] {
+  background: transparent;
+  color: var(--text-4);
+}
+.page-log-source {
+  flex: none;
+  width: 36px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.page-log-message {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-log-list > li[data-level="error"] .page-log-message {
+  color: #f0b3ae;
+}
+.page-log-fields {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-4);
+  font: 11.5px var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-log-chevron {
+  margin-left: auto;
+  color: var(--text-4);
+  transition: transform 120ms ease;
+}
+.page-log-row[aria-expanded="true"] .page-log-chevron {
+  transform: rotate(180deg);
+}
+.page-log-details {
+  max-height: 320px;
+  margin: 0 14px 12px 202px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid #23262d;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text-2);
+  font: 11.5px / 1.65 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+@media (max-width: 1000px) {
+  .page-log-details {
+    margin-left: 14px;
+  }
+}
+
+/* Empty states. */
+.page-empty {
+  margin: auto;
+  max-width: 480px;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.page-empty[data-variant="controller"] {
+  max-width: 600px;
+  gap: 18px;
+}
+.page-empty h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.page-empty[data-variant="controller"] h2 {
+  font-size: 20px;
+}
+.page-empty p {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.page-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid #23262d;
+  color: var(--text-4);
+}
+.page-empty-symbol {
+  width: 112px;
+  height: 112px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text-4);
+}
+.page-empty-ports {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.page-empty-port {
+  height: 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #23262d;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.page-empty-note {
+  width: min(460px, 100%);
+  margin-top: 26px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid #23262d;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: left;
+}
+.page-empty-note > .ui-icon {
+  margin-top: 3px;
+  color: var(--amber);
+}
+.page-empty-conflicts {
+  width: min(460px, 100%);
+  margin-top: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.page-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: inherit;
+}
+.page-link:hover {
+  text-decoration: underline;
+}
+
+/* Conflicting software (Settings and the empty mapping page). */
+.page-conflicts {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* Compact: the name and the advice share one paragraph. */
+.page-conflicts .notice {
+  padding: 8px 8px 8px 12px;
+}
+.page-conflicts .notice > .ui-icon {
+  margin-top: 4px;
+}
+.page-conflicts .notice-body {
+  display: block;
+  padding-top: 2px;
+}
+/* A space follows the name (for screen readers and copied text); the margin
+   tops it up to the usual gap. */
+.page-conflicts .notice-title {
+  margin-right: 2px;
+}
+
+/* The emergency combo dialog. */
+.combo-dialog {
+  width: min(440px, calc(100vw - 48px));
+}
+.combo-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.combo-record {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  border: 1px solid #262a31;
+  border-radius: 12px;
+  background: var(--field);
+}
+.combo-record .page-combo {
+  font-size: 14px;
+}
+.combo-record-note {
+  margin: 0;
+  color: var(--text-4);
+  font-size: 12px;
+}
+.combo-record-note[data-problem="true"] {
+  color: var(--red);
+}
+
+/* The mapping wizard. */
+.wizard-dialog {
+  width: min(520px, calc(100vw - 48px));
+}
+.wizard-dialog .dialog-body {
+  gap: 14px;
+}
+.wizard-pad {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wizard-wait,
+.wizard-saved {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.wizard-prompt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #262a31;
+  border-radius: 12px;
+  background: var(--field);
+}
+.wizard-prompt .control-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.wizard-prompt .control-icon[data-kind="art"] {
+  width: 44px;
+  height: 44px;
+  margin: -2px;
+}
+.wizard-prompt-text {
+  flex: 1;
+  min-width: 0;
+}
+.wizard-prompt-text h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.wizard-prompt-text p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.wizard-count {
+  flex: none;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.wizard-status {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.wizard-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 220px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 18px;
+  font-size: 12.5px;
+}
+.wizard-step {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.wizard-step[aria-current="step"] {
+  background: rgba(255, 255, 255, 0.06);
+}
+.wizard-step-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wizard-step-value {
+  flex: none;
+  color: var(--text-4);
+  font-family: var(--mono);
+}
+.wizard-step[data-bound="true"] .wizard-step-value {
+  color: var(--text);
+}
+
+/* The controller calibration dialog. */
+.page-muted {
+  color: var(--text-4);
+  font-weight: 400;
+}
+.calibration-dialog {
+  width: min(480px, calc(100vw - 48px));
+}
+.calibration-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.calibration-sticks {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.calibration-stick {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.calibration-view {
+  flex: none;
+}
+.calibration-ring {
+  fill: var(--field);
+  stroke: var(--border);
+}
+.calibration-cross {
+  fill: none;
+  stroke: #1d2026;
+}
+.calibration-outer {
+  fill: none;
+  stroke: var(--text-4);
+  stroke-dasharray: 3 3;
+}
+.calibration-dead {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: var(--text-4);
+}
+.calibration-dot {
+  fill: var(--text-3);
+  stroke: var(--field);
+  stroke-width: 2;
+}
+.calibration-view[data-active="true"] .calibration-dot {
+  fill: var(--accent);
+}
+.calibration-sliders {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.calibration-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.calibration-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.calibration-value {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+/* The slider look is shared by the calibration dialog and the overlay's
+   opacity row; both set --calibration-fill to the filled share. */
+.calibration-range,
+.page-range-input {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.calibration-range::-webkit-slider-runnable-track,
+.page-range-input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--calibration-fill, 0%),
+    var(--border) var(--calibration-fill, 0%)
+  );
+}
+.calibration-range::-webkit-slider-thumb,
+.page-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.calibration-range:focus-visible::-webkit-slider-thumb,
+.page-range-input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.calibration-range:disabled,
+.page-range-input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+/* In a settings row the slider has a width of its own, not the dialog's full one. */
+.page-range-input {
+  width: 160px;
+}
+.calibration-failure {
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+}
+
+/* Diagnostics (ADR-0016): a view inside Settings,
+   with the events of the latest presses, the latency figures and the
+   software that may hold the controller. */
+.page-column-diagnostics {
+  max-width: 920px;
+  padding: 24px 24px 40px;
+  gap: 26px;
+}
+.page-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.page-section-head .section-title {
+  margin-bottom: 0;
+}
+.page-act-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+/* A button that is on or off: it keeps an outline, so it reads as a switch. */
+.page-toggle {
+  border: 1px solid var(--border);
+}
+.page-toggle[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.page-act-scroll {
+  max-height: min(56vh, 480px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid #23262d;
+  border-radius: 10px;
+  background: var(--surface);
+}
+/* Time, key, gesture, where, result; the pad's name before the key when
+   more than one pad is connected. The columns are the list's and each row
+   takes them over (subgrid), so they line up in every row and each is as wide
+   as the widest thing in it: a badge such as "Touch" or an English gesture
+   such as "Quadruple tap" is wider than a face button or a Chinese gesture,
+   and with a width fixed for those it ran into the next column. The first
+   track has the row's 14px of padding as well, which a subgrid takes off the
+   items of its first and last track. */
+.page-act-list {
+  display: grid;
+  grid-template-columns:
+    110px max-content max-content fit-content(160px)
+    minmax(0, 1fr);
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-act-list[data-pad] {
+  grid-template-columns:
+    110px fit-content(110px) max-content max-content fit-content(160px)
+    minmax(0, 1fr);
+}
+.page-act-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.page-act-row + .page-act-row {
+  border-top: 1px solid #1a1d22;
+}
+.page-act-time {
+  color: var(--text-4);
+  font: 12px var(--mono);
+}
+.page-act-pad,
+.page-act-where {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The least widths are what the common rows always had: a face button, a
+   Chinese gesture, a short place. */
+.page-act-key {
+  min-width: 30px;
+}
+.page-act-gesture {
+  min-width: 52px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.page-act-where {
+  min-width: 84px;
+}
+.page-act-result {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.page-act-action {
+  color: var(--text);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.page-act-reason {
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.page-act-row[data-no-action] .page-act-reason {
+  color: var(--text);
+}
+.page-act-wait {
+  color: var(--text-4);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.page-act-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.page-section > .page-footnote {
+  margin-top: 8px;
+}
+.page-latency {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px;
+}
+.page-latency-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.page-latency-pad + .page-latency-pad {
+  padding-top: 12px;
+  border-top: 1px solid #1f2228;
+}
+.page-latency-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.page-latency-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.page-latency-count {
+  color: var(--text-4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.page-latency-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.page-latency-figures dt {
+  color: var(--text-4);
+  font-size: 11.5px;
+}
+.page-latency-figures dd {
+  margin: 2px 0 0;
+  color: var(--text);
+  font: 600 16px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+/* Only the daemon's own verdict colors a figure. */
+.page-latency-pad[data-warn] [data-figure="p99"] dd {
+  color: var(--amber);
+}
+.page-latency-note {
+  margin: 0;
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  .page-search:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .calibration-range::-webkit-slider-runnable-track,
+  .page-range-input::-webkit-slider-runnable-track {
+    background: ButtonText;
+  }
+  .calibration-range::-webkit-slider-thumb,
+  .page-range-input::-webkit-slider-thumb {
+    border: 1px solid ButtonText;
+    background: Highlight;
+  }
+  .calibration-range:focus-visible,
+  .page-range-input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .page-toggle[aria-pressed="true"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .wizard-step[aria-current="step"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+/* The first-run page (ADR-0008): one short page that fits a 850×620
+   window without scrolling. */
+.onboarding-dialog {
+  width: min(480px, calc(100vw - 48px));
+}
+.onboarding-dialog .dialog-body {
+  gap: 12px;
+}
+.onboarding-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.onboarding-status p {
+  margin: 0;
+}
+.onboarding-pad {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.onboarding-pad > .ui-icon {
+  flex: none;
+  color: var(--text-3);
+}
+.onboarding-pad[data-state="connected"] > .ui-icon {
+  color: var(--green);
+}
+.onboarding-next {
+  color: var(--text-2);
+  font-size: 12px;
+}
+/* "关于与许可" dialog content; the frame is the shared .dialog (ui.css). */
+.dialog.page-licenses {
+  width: min(600px, calc(100vw - 48px));
+}
+.page-licenses-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.page-licenses-block + .page-licenses-block {
+  padding-top: 16px;
+  border-top: 1px solid #22252c;
+}
+.page-licenses-block h3 {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.page-licenses-models {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #23262d;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.page-licenses-models li {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.page-licenses-models li + li {
+  border-top: 1px solid #1f2228;
+}
+.page-licenses-model {
+  color: var(--text);
+  font-weight: 500;
+}
+.page-licenses-uri {
+  color: #94b8d2;
+  font: 11.5px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.page-licenses-note {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.page-licenses-text summary {
+  color: var(--text-2);
+  cursor: pointer;
+}
+.page-licenses-text pre {
+  max-height: 240px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid #23262d;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-3);
+  font: 11px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  user-select: text;
+}
+/* Design tokens and base elements shared by every surface (ADR-0012). */
+:root {
+  color-scheme: dark;
+  --bg: #0f1013;
+  --rail: #0b0c0e;
+  --line: #1c1f25;
+  --surface: #15171c;
+  --surface-2: #1b1e24;
+  --surface-3: #262a31;
+  --field: #0f1013;
+  --border: #2a2e36;
+  --border-strong: #343944;
+  /* The edge of a control (WCAG 1.4.11, 3:1 on every surface); --border stays
+     for decorative card edges. */
+  --control-border: #737987;
+  --text: #eceef2;
+  --text-2: #a6acb7;
+  --text-3: #999fab;
+  --text-4: #8c929e;
+  --accent: #4cc2ff;
+  --accent-ink: #04121c;
+  --accent-bg: #102230;
+  --accent-soft: rgba(76, 194, 255, 0.18);
+  --amber: #f2b35b;
+  --amber-bg: rgba(242, 179, 91, 0.1);
+  --red: #ff8a80;
+  --red-bg: rgba(255, 138, 128, 0.1);
+  --green: #5fd3a0;
+  --violet: #b49cff;
+  --violet-bg: rgba(180, 156, 255, 0.14);
+  --pink: #f09ad6;
+  --halo: #08090b;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-family:
+    "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC",
+    sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2c3038;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.mono {
+  font-family: var(--mono);
+}
+/* Reduced motion: a person who asks the system for less motion gets
+   none from the window: a transition or an animation ends as it starts. The
+   rules that say so for one thing (the recording dot, the stage) still do. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: It has to beat every rule that sets a duration, whatever its specificity. */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: As above. */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: As above. */
+    transition-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: As above. */
+    scroll-behavior: auto !important;
+  }
+}
+/* Shared controls. Surfaces add layout only; colors come from theme.css. */
+.btn,
+.btn-primary,
+.btn-ghost,
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.btn {
+  border: 1px solid #2e323b;
+  background: var(--surface-2);
+  color: #c9ced6;
+}
+.btn:hover:not(:disabled) {
+  border-color: #3a3f4a;
+  color: var(--text);
+}
+.btn-primary {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  padding: 0 16px;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #6dceff;
+}
+.btn-ghost {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  padding: 0 10px;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.btn-danger {
+  color: var(--red);
+}
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #23262d;
+  background: var(--surface);
+  color: var(--text-2);
+}
+.icon-btn:hover:not(:disabled),
+.icon-btn[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-2);
+}
+.icon-btn.bare {
+  border-color: transparent;
+  background: transparent;
+  width: 30px;
+  height: 30px;
+}
+.icon-btn.bare:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.ui-icon {
+  flex: none;
+  display: block;
+}
+
+/* Text fields. A label element wraps a caption and the control. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+/* A field that did not commit and why. */
+.field-error {
+  color: var(--red);
+  font-size: 12px;
+}
+.input[aria-invalid="true"] {
+  border-color: rgba(255, 138, 128, 0.6);
+}
+.input,
+.select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 13px;
+}
+.input:hover,
+.select:hover {
+  border-color: var(--text-3);
+}
+.input:focus,
+.select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.input::placeholder {
+  color: var(--text-4);
+}
+.select {
+  padding-right: 8px;
+}
+.input-number {
+  width: 76px;
+  text-align: right;
+  font-family: var(--mono);
+}
+
+/* Segmented control (radiogroup of buttons). */
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--field);
+}
+.segmented.small {
+  padding: 2px;
+  border-radius: 8px;
+}
+.segmented > button {
+  /* Share spare width, but never shrink a label below its own text. */
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 10px;
+  /* Transparent, not none: the selected one shows its edge, and a forced
+     color scheme shows every edge. */
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.segmented.small > button {
+  flex: none;
+  height: 24px;
+}
+.segmented > button:hover:not(:disabled) {
+  color: var(--text);
+}
+/* Options with a note under the name: equal halves, two lines. */
+.segmented-described > button {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.segmented-note {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.segmented > button[aria-checked="true"] .segmented-note {
+  color: var(--text-2);
+}
+.segmented > button[aria-checked="true"] {
+  border-color: var(--control-border);
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Switch. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--control-border);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c9ced6;
+  transition: left 120ms ease;
+}
+.switch[aria-checked="true"] {
+  background: var(--accent);
+}
+.switch[aria-checked="true"]::after {
+  left: 19px;
+  background: #fff;
+}
+
+/* Keycaps. */
+.keycaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+/* One chord stays on one line with a gap between its keys; .keycaps wraps
+   between whole chords. */
+.keycaps-chord {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.keycaps.large .keycaps-chord {
+  gap: 4px;
+}
+.kc {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid #363b46;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #23262d;
+  color: #d5dae1;
+  font: 600 11px / 1 var(--mono);
+  white-space: nowrap;
+}
+.keycaps.large .kc {
+  height: 30px;
+  padding: 0 11px;
+  border-color: #3a3f4a;
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 14px;
+}
+.keycaps-sep {
+  color: var(--text-4);
+  font-size: 11px;
+}
+
+/* Tags and notices. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: #22252c;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tag.amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.tag.violet {
+  background: var(--violet-bg);
+  color: var(--violet);
+}
+.tag.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.notice > .ui-icon {
+  margin-top: 2px;
+}
+.notice.info > .ui-icon {
+  color: var(--accent);
+}
+.notice.warning {
+  border-color: rgba(242, 179, 91, 0.28);
+  background: rgba(242, 179, 91, 0.07);
+  color: #d9ae6a;
+}
+.notice.error {
+  border-color: rgba(255, 138, 128, 0.3);
+  background: var(--red-bg);
+  color: #f0b3ae;
+}
+.notice.script {
+  border-color: rgba(180, 156, 255, 0.28);
+  background: rgba(180, 156, 255, 0.08);
+  color: #c9bdf0;
+}
+.notice-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.notice-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Popover menus. */
+.menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  min-width: 240px;
+  max-width: 320px;
+  padding: 6px;
+  border: 1px solid #2e323b;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+}
+.menu[data-align="end"] {
+  right: 0;
+}
+.menu[data-align="start"] {
+  left: 0;
+}
+/* Not enough room below inside the scroll container: open upward. */
+.menu[data-side="top"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #dadee4;
+  font-size: 13px;
+  text-align: left;
+}
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--surface-3);
+}
+/* The background alone is 1.16:1 against the menu: the ring shows the focus. */
+.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+.menu-item.danger {
+  color: var(--red);
+}
+.menu-hint {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-4);
+  font-size: 11.5px;
+}
+.menu-separator {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+.menu-section {
+  padding: 8px 10px 4px;
+  color: var(--text-4);
+  font-size: 11px;
+  font-weight: 600;
+}
+.menu-radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--control-border);
+  border-radius: 50%;
+}
+.menu-item[aria-checked="true"] .menu-radio {
+  border: 4px solid var(--accent);
+}
+
+/* Modal dialog. The element stays mounted while closed. */
+.dialog:not([open]) {
+  display: none;
+}
+.dialog {
+  width: min(544px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid #2e323b;
+  border-radius: 16px;
+  background: #17191e;
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.dialog::backdrop {
+  background: rgba(5, 6, 8, 0.66);
+}
+.dialog-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 50px);
+}
+.dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px 14px 22px;
+  border-bottom: 1px solid #22252c;
+}
+.dialog-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dialog-title h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.dialog-title p {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.dialog-body {
+  overflow: auto;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dialog-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 16px 22px;
+  border-top: 1px solid #22252c;
+}
+.dialog-footer .spacer {
+  flex: 1;
+}
+
+/* Settings-style cards with rows. */
+.card {
+  border: 1px solid #23262d;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 12px 18px;
+  border-top: 1px solid #1f2228;
+}
+.row:first-child {
+  border-top: 0;
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.row-hint {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.section-title {
+  margin: 0 0 8px 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Disclosure used for "高级". */
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure-icon {
+  transition: transform 120ms ease;
+}
+.disclosure[open] .disclosure-icon {
+  transform: rotate(90deg);
+}
+.disclosure-summary {
+  margin-left: auto;
+  color: var(--text-4);
+  font-size: 12px;
+}
+
+/*
+ * Windows high contrast. A forced color scheme replaces every color,
+ * drops shadows and gradients, and keeps only what the stylesheet says in
+ * system colors. A state that only differed by color or by a shadow would
+ * vanish, so each one below gets an edge, a ring or a system color. The
+ * selectors are checked by forced-colors.test.ts and, in Electron, by the
+ * computed-style comparison of app/tests/e2e/a11y.spec.ts.
+ */
+@media (forced-colors: active) {
+  .btn-primary,
+  .btn-ghost {
+    border: 1px solid ButtonText;
+  }
+  .icon-btn.bare {
+    border-color: ButtonText;
+  }
+  .input:focus,
+  .select:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  .segmented {
+    border-color: ButtonText;
+  }
+  /* Highlight on a text backplate would hide the text (Canvas behind
+     HighlightText), so the element takes its colors back. */
+  .segmented > button[aria-checked="true"] {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .segmented > button[aria-checked="true"] .segmented-note {
+    color: inherit;
+  }
+  .switch {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+  }
+  /* The border takes a pixel of the padding box: the thumb moves with it. */
+  .switch::after {
+    top: 2px;
+    left: 2px;
+    background: ButtonText;
+  }
+  .switch[aria-checked="true"] {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .switch[aria-checked="true"]::after {
+    left: 18px;
+    background: HighlightText;
+  }
+  .menu-item:hover:not(:disabled) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .menu-item:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .menu-radio {
+    border-color: ButtonText;
+  }
+  .menu-item[aria-checked="true"] .menu-radio {
+    border-color: ButtonText;
+  }
+}
+/* App shell: navigation rail, top bar, page frame (ADR-0012). */
+.app-shell {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.sidebar {
+  flex: none;
+  width: 64px;
+  height: 100%;
+  padding: 12px 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+  overflow-x: hidden;
+  /* A short window, at 200% zoom 277 CSS pixels, would cut the last page off. */
+  overflow-y: auto;
+}
+.brand {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--text);
+  color: var(--bg);
+}
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nav-item {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.nav-item:hover {
+  background: #17191e;
+  color: #c9ced6;
+}
+.nav-item[aria-current="page"] {
+  background: #1e2127;
+  color: var(--text);
+}
+.nav-alert {
+  position: absolute;
+  top: 7px;
+  right: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.rail-connection {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-4);
+  font-size: 10px;
+  text-align: center;
+  max-width: 60px;
+}
+.connection-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+.rail-connection[data-phase="connected"] .connection-indicator {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(95, 211, 160, 0.15);
+}
+.rail-connection[data-phase="connecting"] .connection-indicator {
+  background: var(--amber);
+}
+.rail-connection[data-phase="disconnected"] .connection-indicator {
+  background: var(--red);
+}
+
+.main-content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.topbar {
+  flex: none;
+  height: 60px;
+  padding: 0 16px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.topbar-start,
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* The right side keeps its width and the profile button gives way, with an
+   ellipsis: at 200% zoom in the smallest window the bar is 353 CSS pixels
+   wide, and the last button would be cut off. */
+.topbar-end {
+  flex: none;
+}
+.topbar-start > .menu-anchor {
+  min-width: 0;
+}
+.page-title {
+  padding-left: 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
+/* "‹ 设置 | 日志": the logs view sits inside Settings. */
+.page-back {
+  flex: none;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.page-back:hover {
+  background: #17191e;
+  color: var(--text);
+}
+.page-back-icon {
+  transform: rotate(180deg);
+}
+.page-title.page-subtitle {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  line-height: 20px;
+}
+.profile-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 360px;
+  height: 44px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+.profile-button:hover,
+.profile-button[aria-expanded="true"] {
+  background: #17191e;
+}
+.profile-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: #1e2127;
+  color: #c9ced6;
+}
+.profile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.profile-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* The name shrinks with an ellipsis; the chevron (the menu cue) stays. */
+.profile-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-name .ui-icon {
+  color: var(--text-3);
+}
+.profile-sub {
+  color: var(--text-4);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #23262d;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.status-pill[data-state="paused"] .status-dot,
+.status-pill[data-state="suspended"] .status-dot {
+  background: var(--amber);
+}
+.status-pill[data-state="capturing"] .status-dot {
+  background: var(--accent);
+}
+
+.page-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* Pages scroll inside their own .page-scroll; the frame never does. */
+  overflow: hidden;
+}
+.controller-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 16px 0;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid rgba(255, 138, 128, 0.3);
+  border-radius: var(--radius);
+  background: var(--red-bg);
+  color: #f0b3ae;
+  font-size: 12.5px;
+}
+.shell-notice > span {
+  flex: 1;
+}
+.shell-notice[role="status"] {
+  border-color: rgba(242, 179, 91, 0.28);
+  background: var(--amber-bg);
+  color: #d9ae6a;
+}
+.shell-toast {
+  position: absolute;
+  left: 50%;
+  top: 72px;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: 360px;
+  padding: 10px 14px;
+  border: 1px solid #2e323b;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+/* Scroll container for the offline panel: .page-content never scrolls. */
+.connection-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.connection-panel {
+  margin: auto;
+  max-width: 460px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+/* The whole window when the mapping service did not start. */
+.start-failure {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  background: var(--bg);
+}
+.start-failure-panel {
+  margin: auto;
+  width: min(560px, calc(100vw - 48px));
+  padding: 40px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.start-failure-panel .error {
+  color: var(--red);
+}
+.start-failure-panel h1 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.start-failure-summary {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.start-failure-path {
+  margin: 0;
+  color: var(--text-3);
+  font: 12px / 1.5 var(--mono);
+  word-break: break-all;
+  user-select: text;
+}
+.start-failure-more {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.start-failure-problem {
+  margin: 0;
+  color: var(--red);
+}
+.start-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+/* The mapping page without an active profile: 新建配置 · 选择配置. */
+.page-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.offline-language {
+  width: 220px;
+  text-align: left;
+}
+.dialog-text {
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.dialog-list {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--text-2);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.confirm-dialog {
+  width: min(420px, calc(100vw - 48px));
+}
+.plain-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.number-with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-4);
+  font-size: 12px;
+}
+.bindings-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+.bindings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #23262d;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.bindings-list li + li {
+  border-top: 1px solid #1f2228;
+}
+.bindings-list button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  display: grid;
+  grid-template-columns: 150px 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  background: transparent;
+  text-align: left;
+}
+.bindings-list button:hover {
+  background: var(--surface-2);
+}
+/* The icon of the key, then its name (ADR-0013). */
+.bindings-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+/* The mark of a binding taken from the profile this one is based on. */
+.bindings-control .tag {
+  margin-left: 6px;
+  font-weight: 500;
+}
+.bindings-label {
+  color: var(--text-2);
+}
+.bindings-actions {
+  color: var(--text-3);
+  font-size: 12px;
+}
+/* View and Menu: listed, with nothing to open (ADR-0012). */
+.bindings-list .bindings-fixed {
+  min-height: 44px;
+  padding: 8px 14px;
+  display: grid;
+  grid-template-columns: 150px 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  cursor: default;
+}
+.bindings-fixed .bindings-control,
+.bindings-fixed .bindings-label {
+  color: var(--text-3);
+}
+
+/* Windows high contrast; see the note at the end of ui/ui.css. */
+@media (forced-colors: active) {
+  .nav-item[aria-current="page"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .nav-alert {
+    border: 1px solid ButtonText;
+    background: Mark;
+  }
+  .status-dot,
+  .status-pill[data-state="paused"] .status-dot,
+  .status-pill[data-state="suspended"] .status-dot,
+  .status-pill[data-state="capturing"] .status-dot,
+  .connection-indicator,
+  .rail-connection[data-phase="connected"] .connection-indicator,
+  .rail-connection[data-phase="connecting"] .connection-indicator,
+  .rail-connection[data-phase="disconnected"] .connection-indicator {
+    background: CanvasText;
+  }
+}

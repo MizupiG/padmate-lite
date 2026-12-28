@@ -1,0 +1,874 @@
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useStore } from "zustand";
+import type { KeyboardCaptureEvent } from "../../shared/api";
+import type { Profile } from "../../shared/generated/schema";
+import { type CaptureStep, ShortcutRecorder } from "../drawer/capture-recorder";
+import type { EditorStore } from "../editor/editor-store";
+import { functionKeyName } from "../editor/key-view";
+import {
+  detachWheelTrigger,
+  setWheelLabel,
+  setWheelShortcut,
+  type WheelDir,
+  type WheelStick,
+  wheelDiagonalDirs,
+  wheelLabel,
+  wheelPrimaryDirs,
+  wheelShortcut,
+  wheelSticks,
+} from "../editor/wheel";
+import type { Language } from "../state/store";
+import { Switch } from "../ui/controls";
+
+const tx = (language: Language, zh: string, en: string) =>
+  language === "en" ? en : zh;
+
+const stickName = (stick: WheelStick, language: Language) =>
+  stick === "ls"
+    ? tx(language, "左摇杆", "Left stick")
+    : tx(language, "右摇杆", "Right stick");
+
+const dirName = (dir: WheelDir, language: Language) => {
+  if (dir === "up") return tx(language, "上", "Up");
+  if (dir === "down") return tx(language, "下", "Down");
+  if (dir === "left") return tx(language, "左", "Left");
+  if (dir === "right") return tx(language, "右", "Right");
+  if (dir === "upleft") return tx(language, "左上", "Up-left");
+  if (dir === "upright") return tx(language, "右上", "Up-right");
+  if (dir === "downleft") return tx(language, "左下", "Down-left");
+  return tx(language, "右下", "Down-right");
+};
+
+type RadialConfig = {
+  /** Whether holding the function key opens the radial menu. */
+  enabled: boolean;
+  /** Left edge of the menu as a fraction of the work area's free travel. */
+  x: number;
+  /** Top edge of the menu as a fraction of the work area's free travel. */
+  y: number;
+  rotation: number;
+  /** Scale of the menu relative to its design size (0.6 to 1.5). */
+  size: number;
+};
+
+const RADIAL_SIZE_MIN = 0.6;
+const RADIAL_SIZE_MAX = 1.5;
+const RADIAL_SIZE_DEFAULT = 0.7;
+
+const DEFAULT_RADIAL: RadialConfig = {
+  enabled: true,
+  x: 0.5,
+  y: 0.5,
+  rotation: 0,
+  size: RADIAL_SIZE_DEFAULT,
+};
+
+type RadialApi = {
+  getRadial?: () => Promise<Partial<RadialConfig> | null>;
+  putRadial?: (config: RadialConfig) => Promise<unknown>;
+};
+
+const radialApi = (): RadialApi | undefined =>
+  (window as Window & { padmate?: RadialApi }).padmate;
+
+const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
+  const rotation = Number.isFinite(value.rotation)
+    ? ((Math.round(value.rotation ?? 0) % 360) + 360) % 360
+    : 0;
+  const clamp = (number: unknown) =>
+    typeof number === "number" && Number.isFinite(number)
+      ? Math.min(1, Math.max(0, number))
+      : 0.5;
+  const clampSize = (number: unknown) =>
+    typeof number === "number" && Number.isFinite(number)
+      ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number))
+      : RADIAL_SIZE_DEFAULT;
+  return {
+    enabled: value.enabled !== false,
+    x: clamp(value.x),
+    y: clamp(value.y),
+    rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
+    size: clampSize(value.size),
+  };
+};
+
+const clampPosition = (value: number) => Math.min(1, Math.max(0, value));
+
+const POSITION_HANDLE_W = 62;
+const POSITION_HANDLE_H = 68;
+
+function RadialPositionSettings({
+  radial,
+  language,
+  onChange,
+}: {
+  radial: RadialConfig;
+  language: Language;
+  onChange: (patch: Partial<RadialConfig>) => void;
+}) {
+  const board = useRef<HTMLDivElement>(null);
+  const dragging = useRef<number | null>(null);
+  const positionAt = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const element = board.current;
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    return {
+      x: clampPosition(
+        (event.clientX - rect.left - POSITION_HANDLE_W / 2) /
+          Math.max(1, rect.width - POSITION_HANDLE_W),
+      ),
+      y: clampPosition(
+        (event.clientY - rect.top - POSITION_HANDLE_H / 2) /
+          Math.max(1, rect.height - POSITION_HANDLE_H),
+      ),
+    };
+  };
+  const percent = (value: number) => Math.round(value * 100);
+  const horizontal = percent(radial.x);
+  const vertical = percent(radial.y);
+  return (
+    <div className="wheel-position">
+      <div
+        ref={board}
+        className="wheel-position-board"
+        onPointerDown={(event) => {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          const next = positionAt(event);
+          if (!next) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          dragging.current = event.pointerId;
+          onChange(next);
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current !== event.pointerId) return;
+          const next = positionAt(event);
+          if (next) onChange(next);
+        }}
+        onPointerUp={(event) => {
+          if (dragging.current !== event.pointerId) return;
+          dragging.current = null;
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => {
+          dragging.current = null;
+        }}
+        onLostPointerCapture={() => {
+          dragging.current = null;
+        }}
+      >
+        <span className="wheel-position-board-label">
+          {tx(language, "主显示器工作区", "Primary work area")}
+        </span>
+        <span className="wheel-position-board-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <button
+          type="button"
+          className="wheel-position-handle"
+          style={{
+            left: `${radial.x * 100}%`,
+            top: `${radial.y * 100}%`,
+            transform: `translate(${-radial.x * 100}%, ${-radial.y * 100}%)`,
+          }}
+          aria-label={tx(
+            language,
+            `径向菜单位置：水平 ${horizontal}%，垂直 ${vertical}%。拖动或用方向键调整`,
+            `Radial menu position: ${horizontal}% horizontally, ${vertical}% vertically. Drag or use the arrow keys`,
+          )}
+          onKeyDown={(event) => {
+            const step = event.shiftKey ? 0.05 : 0.02;
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              onChange({ x: clampPosition(radial.x - step) });
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              onChange({ x: clampPosition(radial.x + step) });
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              onChange({ y: clampPosition(radial.y - step) });
+            } else if (event.key === "ArrowDown") {
+              event.preventDefault();
+              onChange({ y: clampPosition(radial.y + step) });
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              onChange({ x: 0.5, y: 0.5 });
+            }
+          }}
+        >
+          <span className="wheel-position-handle-ring" aria-hidden="true" />
+          <span className="wheel-position-handle-word">
+            {tx(language, "轮盘", "Wheel")}
+          </span>
+        </button>
+      </div>
+      <div className="wheel-position-sliders">
+        <label className="wheel-position-slider">
+          <span>{tx(language, "水平", "Horizontal")}</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={radial.x}
+            onChange={(event) =>
+              onChange({ x: clampPosition(Number(event.target.value)) })
+            }
+          />
+          <output>{horizontal}%</output>
+        </label>
+        <label className="wheel-position-slider">
+          <span>{tx(language, "垂直", "Vertical")}</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={radial.y}
+            onChange={(event) =>
+              onChange({ y: clampPosition(Number(event.target.value)) })
+            }
+          />
+          <output>{vertical}%</output>
+        </label>
+        <label className="wheel-position-slider">
+          <span>{tx(language, "大小", "Size")}</span>
+          <input
+            type="range"
+            aria-label={tx(language, "轮盘大小", "Radial menu size")}
+            min={RADIAL_SIZE_MIN}
+            max={RADIAL_SIZE_MAX}
+            step={0.01}
+            value={radial.size}
+            onChange={(event) => onChange({ size: Number(event.target.value) })}
+          />
+          <output>{Math.round(radial.size * 100)}%</output>
+        </label>
+        <button
+          type="button"
+          className="wheel-position-reset"
+          onClick={() => onChange({ x: 0.5, y: 0.5 })}
+        >
+          {tx(language, "恢复居中", "Reset to centre")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ShortcutField({
+  id,
+  value,
+  disabled,
+  language,
+  onCommit,
+}: {
+  id: string;
+  value: string;
+  disabled: boolean;
+  language: Language;
+  onCommit: (chord: string) => void;
+}) {
+  const [active, setActive] = useState(false);
+  const [captured, setCaptured] = useState<string | null>(null);
+  const recorder = useRef(new ShortcutRecorder());
+  const ended = useRef(true);
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef({ value, onCommit });
+  latest.current = { value, onCommit };
+  const clearHold = useCallback(() => {
+    if (hold.current === undefined) return;
+    clearTimeout(hold.current);
+    hold.current = undefined;
+  }, []);
+  const apply = useCallback(
+    (step: CaptureStep) => {
+      if (ended.current) return;
+      if (!step.done) {
+        setCaptured(step.shown);
+        return;
+      }
+      ended.current = true;
+      clearHold();
+      setCaptured(null);
+      setActive(false);
+      const { value: current, onCommit: commit } = latest.current;
+      if (step.chord !== null && step.chord !== current) commit(step.chord);
+    },
+    [clearHold],
+  );
+  useEffect(() => {
+    if (!active) return;
+    const api = window.padmate;
+    let cancelled = false;
+    let session: number | undefined;
+    const early: KeyboardCaptureEvent[] = [];
+    const receive = (event: KeyboardCaptureEvent) => {
+      if (cancelled) return;
+      if (session === undefined) {
+        early.push(event);
+        return;
+      }
+      if (event.session !== session) return;
+      if (event.chord) {
+        apply(
+          recorder.current.heard(
+            event.chord,
+            event.physicalChord ?? event.chord,
+          ),
+        );
+      }
+      if (!event.active) {
+        apply(recorder.current.end());
+        setActive(false);
+      }
+    };
+    const stop = api.onCapture(receive);
+    void api
+      .captureStart()
+      .then((id) => {
+        session = id;
+        if (cancelled) {
+          void api.captureStop(id).catch(() => {});
+          return;
+        }
+        for (const event of early) receive(event);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        ended.current = true;
+        setActive(false);
+      });
+    return () => {
+      cancelled = true;
+      stop();
+      if (session !== undefined) void api.captureStop(session).catch(() => {});
+    };
+  }, [active, apply]);
+  // The keyboard helper reports key-down chords only. Finish modifier-only
+  // shortcuts and a tap of Esc from the key-up, as the original shortcut
+  // field does for the daemon protocol.
+  useEffect(() => {
+    if (!active) return;
+    const up = (event: KeyboardEvent) => {
+      if (ended.current) return;
+      if (event.key === "Escape") {
+        clearHold();
+        apply(recorder.current.escReleased());
+      } else if (
+        !(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey)
+      ) {
+        apply(recorder.current.modifiersReleased());
+      }
+    };
+    window.addEventListener("keyup", up, true);
+    return () => window.removeEventListener("keyup", up, true);
+  }, [active, apply, clearHold]);
+  useEffect(() => clearHold, [clearHold]);
+  const start = () => {
+    if (active || disabled) return;
+    recorder.current = new ShortcutRecorder();
+    ended.current = false;
+    setCaptured(null);
+    setActive(true);
+  };
+  const endByHold = () => {
+    hold.current = undefined;
+    apply(recorder.current.cancel());
+  };
+  const end = () => {
+    if (!active || ended.current) return;
+    clearHold();
+    apply(recorder.current.end());
+    setActive(false);
+  };
+  const shown = active ? (captured ?? "") : value;
+  return (
+    <div className="wheel-capture-field">
+      <input
+        id={id}
+        className="input wheel-shortcut-input"
+        type="text"
+        readOnly
+        value={shown}
+        disabled={disabled}
+        data-capturing={active || undefined}
+        spellCheck={false}
+        autoComplete="off"
+        title={tx(
+          language,
+          "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发",
+          "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing",
+        )}
+        placeholder={
+          active
+            ? tx(language, "请按下快捷键…", "Press a shortcut…")
+            : tx(language, "点击后按下快捷键", "Click to record a shortcut")
+        }
+        onClick={start}
+        onBlur={end}
+        onKeyDown={(event) => {
+          if (!active) {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              start();
+            }
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key !== "Escape") {
+            if (!event.repeat) clearHold();
+            return;
+          }
+          if (
+            event.repeat ||
+            event.nativeEvent.isComposing ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey ||
+            event.metaKey ||
+            hold.current !== undefined
+          )
+            return;
+          hold.current = setTimeout(endByHold, 1000);
+        }}
+        onKeyUp={(event) => {
+          if (!active) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      />
+      {!!value && !active && !disabled && (
+        <button
+          type="button"
+          className="wheel-capture-clear"
+          aria-label={tx(language, "清除快捷键", "Clear shortcut")}
+          title={tx(language, "清除快捷键", "Clear shortcut")}
+          onClick={() => onCommit("")}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+function NameField({
+  id,
+  value,
+  disabled,
+  language,
+  ariaLabel,
+  onCommit,
+}: {
+  id: string;
+  value: string;
+  disabled: boolean;
+  language: Language;
+  ariaLabel: string;
+  onCommit: (name: string) => void;
+}) {
+  const [text, setText] = useState(value);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(value);
+  }, [value]);
+  const finish = () => {
+    const next = text.trim();
+    if (next !== value) onCommit(next);
+    setText(next);
+  };
+  return (
+    <input
+      id={id}
+      className="input wheel-name-input"
+      type="text"
+      value={text}
+      disabled={disabled}
+      maxLength={24}
+      spellCheck={false}
+      autoComplete="off"
+      aria-label={ariaLabel}
+      title={tx(
+        language,
+        "这个方向在轮盘上显示的名称（选填）。留空时显示快捷键文本。",
+        "Optional name shown for this direction on the radial menu. Empty shows the shortcut instead.",
+      )}
+      placeholder={
+        disabled
+          ? tx(language, "先设置快捷键", "Set a shortcut first")
+          : tx(language, "名称（选填）", "Name (optional)")
+      }
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onChange={(event) => setText(event.currentTarget.value)}
+      onBlur={() => {
+        focused.current = false;
+        finish();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * The wheel area of the mapping page: 呼出轮盘. Two wheels, one per
+ * stick, opened together by holding the pad's function key. Each direction
+ * shortcut is stored in the stick's wheel layer (see ../editor/wheel.ts).
+ */
+export function WheelWorkspace({
+  editor,
+  info,
+  language,
+}: {
+  editor: EditorStore;
+  info: {
+    type: string;
+    buttonLabels?: Record<string, string>;
+    buttonMask?: number;
+    axisMask?: number;
+  };
+  language: Language;
+}) {
+  const draft = useStore(editor, (state) => state.draft);
+  const functionKey = useStore(editor, (state) => state.functionKey);
+  const busy = useStore(editor, (state) => state.busy);
+  const readOnly = useStore(editor, (state) => state.readOnly);
+  const functionName = functionKeyName(functionKey, info);
+  const [radial, setRadial] = useState<RadialConfig>(DEFAULT_RADIAL);
+  const radialRef = useRef(radial);
+  radialRef.current = radial;
+  const [diagonalsOpen, setDiagonalsOpen] = useState<
+    Record<WheelStick, boolean>
+  >({
+    ls: false,
+    rs: false,
+  });
+
+  useEffect(() => {
+    const api = radialApi();
+    if (typeof api?.getRadial !== "function") return;
+    let alive = true;
+    api
+      .getRadial()
+      .then((value) => {
+        if (alive && value) {
+          const next = normaliseRadial(value);
+          radialRef.current = next;
+          setRadial(next);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const updateRadial = (patch: Partial<RadialConfig>) => {
+    const next = normaliseRadial({ ...radialRef.current, ...patch });
+    radialRef.current = next;
+    setRadial(next);
+    const put = radialApi()?.putRadial;
+    if (typeof put === "function") void put(next).catch(() => {});
+  };
+
+  const editable = !!draft && !busy && !readOnly;
+  const commit = (change: (profile: Profile) => Profile) => {
+    const state = editor.getState();
+    if (!state.draft || state.busy || state.readOnly) return;
+    const next = change(state.draft);
+    if (next !== state.draft) state.edit(next);
+  };
+
+  if (!draft) {
+    return (
+      <div className="wheel-workspace">
+        <p className="wheel-empty">
+          {tx(language, "正在载入配置…", "Loading the profile…")}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <section
+      className="wheel-workspace"
+      aria-label={tx(language, "呼出轮盘", "Radial shortcuts")}
+    >
+      <div className="wheel-intro">
+        <h2>{tx(language, "呼出轮盘", "Radial shortcuts")}</h2>
+        <div className="wheel-feature-toggle">
+          <div className="wheel-feature-toggle-copy">
+            <span className="wheel-feature-toggle-title">
+              {tx(language, "启用呼出轮盘", "Enable radial shortcuts")}
+            </span>
+            <span className="wheel-feature-toggle-note">
+              {tx(
+                language,
+                `关闭后，按住 ${functionName} 不再弹出轮盘，会按普通按键映射处理。`,
+                `When off, holding ${functionName} no longer opens the menu and is treated like a normal mapped button.`,
+              )}
+            </span>
+          </div>
+          <Switch
+            id="wheel-enabled"
+            checked={radial.enabled}
+            label={tx(language, "启用呼出轮盘", "Enable radial shortcuts")}
+            onChange={(enabled) => updateRadial({ enabled })}
+          />
+        </div>
+        <p>
+          {tx(
+            language,
+            `按住 ${functionName} 呼出轮盘，再推动左或右摇杆选择方向，摇杆回到中间时触发并关闭。每次只使用先推动的那只摇杆，另一只不会触发，避免误触。每个摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
+            `Hold ${functionName} to open the radial menu, push the left or right stick toward a shortcut, then let the stick return to centre to fire it and close the menu. Only the first stick you push takes part; the other one cannot trigger, avoiding accidental presses. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`,
+          )}
+        </p>
+        <p className="wheel-hint">
+          {tx(
+            language,
+            "轮盘打开时，当前使用的摇杆临时用来选方向（四向或八向），旋钮和鼠标模式暂停，关闭后恢复原样。",
+            "While the menu is open, the active stick selects a direction (four- or eight-way); knob and mouse modes pause and resume when it closes.",
+          )}
+        </p>
+        <p className="wheel-hint">
+          {tx(
+            language,
+            "功能键不再切换到原来的第二套按键，已改由轮盘取代；功能键可在“设置 → 手柄”中更换。",
+            "The function key now opens the wheels instead of the old function-key set. It can still be changed in Settings → Controllers.",
+          )}
+        </p>
+      </div>
+      <section
+        className="wheel-settings"
+        aria-label={tx(language, "轮盘显示设置", "Radial menu settings")}
+      >
+        <h3>{tx(language, "轮盘显示", "Radial menu display")}</h3>
+        <div className="wheel-setting-row">
+          <span className="wheel-setting-label">
+            {tx(language, "呼出位置", "Position")}
+          </span>
+          <span className="wheel-position-value">
+            {tx(
+              language,
+              `水平 ${Math.round(radial.x * 100)}% · 垂直 ${Math.round(radial.y * 100)}%`,
+              `Horizontal ${Math.round(radial.x * 100)}% · Vertical ${Math.round(radial.y * 100)}%`,
+            )}
+          </span>
+        </div>
+        <RadialPositionSettings
+          radial={radial}
+          language={language}
+          onChange={updateRadial}
+        />
+        <p className="wheel-setting-note">
+          {tx(
+            language,
+            "拖动小轮盘，或用滑块设置它在主显示器工作区内的位置：0% 贴左/上，100% 贴右/下。位置会按屏幕工作区与缩放自动调整，始终留在可见范围内。旁边的“大小”滑块可在 60%～150% 之间调整轮盘：默认 70%，调小后占用的屏幕更少。",
+            "Drag the mini wheel, or use the sliders, to choose its position in the primary work area: 0% is flush left/top and 100% flush right/bottom. It adapts to the work area and scaling so it always stays on screen. The Size slider next to them scales the menu from 60% to 150%; the default is 85% and a smaller menu covers less of the screen.",
+          )}
+        </p>
+        <div className="wheel-setting-row">
+          <span className="wheel-setting-label">
+            {tx(language, "手柄旋转", "Controller rotation")}
+          </span>
+          <div className="wheel-segment">
+            {[0, 90, 180, 270].map((degrees) => (
+              <button
+                key={degrees}
+                type="button"
+                aria-pressed={radial.rotation === degrees}
+                className={radial.rotation === degrees ? "is-on" : undefined}
+                onClick={() => updateRadial({ rotation: degrees })}
+              >
+                {degrees}°
+              </button>
+            ))}
+          </div>
+          <p className="wheel-setting-note">
+            {tx(
+              language,
+              "顺时针旋转手柄使用时，用这里补偿方向：例如转 90° 后向上推摇杆，仍然对应轮盘的上方。",
+              "Compensate for holding the controller turned clockwise: at 90°, pushing up still picks the top slot.",
+            )}
+          </p>
+        </div>
+        <p className="wheel-setting-note">
+          {tx(
+            language,
+            "每次只打开一只摇杆的轮盘：先推动的那只会接管，另一只摇杆不会触发，避免误触。",
+            "Only one stick's wheel can be used at a time: whichever stick you push first takes over and the other one cannot trigger, avoiding accidental presses.",
+          )}
+        </p>
+      </section>
+      <div className="wheel-cards">
+        {wheelSticks.map((stick) => {
+          const hasDiagonals = wheelDiagonalDirs.some(
+            (dir) => wheelShortcut(draft, stick, dir) !== "",
+          );
+          const showDiagonals = diagonalsOpen[stick] || hasDiagonals;
+          const count = [...wheelPrimaryDirs, ...wheelDiagonalDirs].filter(
+            (dir) => wheelShortcut(draft, stick, dir) !== "",
+          ).length;
+          return (
+            <section
+              key={stick}
+              className="wheel-card"
+              aria-label={stickName(stick, language)}
+            >
+              <div className="wheel-card-head">
+                <h3>{stickName(stick, language)}</h3>
+                <span className="wheel-card-count">
+                  {tx(language, `已设置 ${count} 个`, `${count} set`)}
+                </span>
+              </div>
+              <p className="wheel-card-lead">
+                {tx(
+                  language,
+                  `按住 ${functionName} 时用这个摇杆选择方向，回中触发`,
+                  `Hold ${functionName} and push this stick; centre it to fire`,
+                )}
+              </p>
+              <div className="wheel-cross">
+                {wheelPrimaryDirs.map((dir) => (
+                  <div key={dir} className={`wheel-dir wheel-dir-${dir}`}>
+                    <label htmlFor={`wheel-${stick}-${dir}`}>
+                      {dirName(dir, language)}
+                    </label>
+                    <NameField
+                      id={`wheel-${stick}-${dir}-name`}
+                      value={wheelLabel(draft, stick, dir)}
+                      disabled={
+                        !editable || wheelShortcut(draft, stick, dir) === ""
+                      }
+                      language={language}
+                      ariaLabel={tx(
+                        language,
+                        `${stickName(stick, language)} ${dirName(dir, language)}方向名称（选填）`,
+                        `${stickName(stick, language)} ${dirName(dir, language)} direction name (optional)`,
+                      )}
+                      onCommit={(name) =>
+                        commit((profile) =>
+                          setWheelLabel(profile, stick, dir, name),
+                        )
+                      }
+                    />
+                    <ShortcutField
+                      id={`wheel-${stick}-${dir}`}
+                      value={wheelShortcut(draft, stick, dir)}
+                      disabled={!editable}
+                      language={language}
+                      onCommit={(chord) =>
+                        commit((profile) =>
+                          setWheelShortcut(
+                            detachWheelTrigger(profile, stick),
+                            stick,
+                            dir,
+                            chord,
+                          ),
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+              {showDiagonals && (
+                <div className="wheel-diagonals">
+                  {wheelDiagonalDirs.map((dir) => (
+                    <div key={dir} className="wheel-dir">
+                      <label htmlFor={`wheel-${stick}-${dir}`}>
+                        {dirName(dir, language)}
+                      </label>
+                      <NameField
+                        id={`wheel-${stick}-${dir}-name`}
+                        value={wheelLabel(draft, stick, dir)}
+                        disabled={
+                          !editable || wheelShortcut(draft, stick, dir) === ""
+                        }
+                        language={language}
+                        ariaLabel={tx(
+                          language,
+                          `${stickName(stick, language)} ${dirName(dir, language)}方向名称（选填）`,
+                          `${stickName(stick, language)} ${dirName(dir, language)} direction name (optional)`,
+                        )}
+                        onCommit={(name) =>
+                          commit((profile) =>
+                            setWheelLabel(profile, stick, dir, name),
+                          )
+                        }
+                      />
+                      <ShortcutField
+                        id={`wheel-${stick}-${dir}`}
+                        value={wheelShortcut(draft, stick, dir)}
+                        disabled={!editable}
+                        language={language}
+                        onCommit={(chord) =>
+                          commit((profile) =>
+                            setWheelShortcut(
+                              detachWheelTrigger(profile, stick),
+                              stick,
+                              dir,
+                              chord,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="wheel-diagonal-toggle">
+                {!showDiagonals ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDiagonalsOpen((open) => ({ ...open, [stick]: true }))
+                    }
+                  >
+                    {tx(
+                      language,
+                      "＋ 添加斜向快捷键",
+                      "+ Add diagonal shortcuts",
+                    )}
+                  </button>
+                ) : !hasDiagonals ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDiagonalsOpen((open) => ({ ...open, [stick]: false }))
+                    }
+                  >
+                    {tx(language, "收起斜向快捷键", "Hide diagonal shortcuts")}
+                  </button>
+                ) : (
+                  <span>
+                    {tx(
+                      language,
+                      "已启用八向轮盘；清空全部斜向快捷键后恢复四向",
+                      "Eight-way wheel enabled; clear every diagonal shortcut to return to four-way",
+                    )}
+                  </span>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

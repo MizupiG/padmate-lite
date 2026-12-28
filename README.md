@@ -1,0 +1,137 @@
+# padmate lite
+
+**Windows 上的轻量 Xbox (XInput) 手柄 → 键盘映射器：Rust 运行时 + 原版 padmate 界面（WebView2）。**
+
+[下载安装包](https://github.com/MizupiG/padmate-lite/releases/latest) · [致谢与来源](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md) · [原版 padmate](https://github.com/wdcyxxycdw/padmate)
+
+> [!IMPORTANT]
+> **特别感谢原作者 [Cui Yuxuan（@wdcyxxycdw）](https://github.com/wdcyxxycdw)！**
+>
+> padmate lite 的界面、图标、配置格式与许多设计都来自他创作的 **[padmate](https://github.com/wdcyxxycdw/padmate)**。没有原作者的作品，就没有这个项目。原版 padmate 功能更完整、设备支持更广；如果你需要脚本、宏、多手柄或更多手柄型号，请使用并支持原版。也请把 Star 送给原作者：<https://github.com/wdcyxxycdw/padmate>。
+
+## 这是什么
+
+padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 的界面与设计，把运行时重写成了更轻的 Rust + Win32 原生程序：
+
+- 映射引擎、XInput 输入、键鼠输出、径向菜单、托盘和窗口宿主都是 Rust 原生代码；
+- 界面使用 padmate 的原版渲染层（`padmate-rs/ui/`，含“呼出轮盘快捷键”页面），由系统 WebView2 承载，不启动 Electron，也不用 three.js/WebGL；
+- 兼容原版 padmate 的配置与数据目录（`%APPDATA%\padmate`），可继续使用已有配置。
+
+**与 padmate lite 共存：** 不要同时运行 padmate 和 padmate lite，否则两边都会发送按键。请先退出其中一个。
+
+**与上游的差别：** 目前只支持 XInput 手柄、单手柄；脚本执行、脚本/宏管理、更新检查、延迟测试、overlay、多手柄、震动/LED 等尚未实现。需要这些功能时，请使用[原版 padmate](https://github.com/wdcyxxycdw/padmate)。
+
+## 安装
+
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.1.0-setup.exe`。
+2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
+3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
+4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
+
+安装程序会结束正在运行的 `padmate-lite.exe`，复制程序文件，创建开始菜单/桌面快捷方式，登记“应用和功能”里的卸载项；如果之前开启过“登录时启动”，会把原来的自启动项改为新路径。
+
+**卸载：** 从开始菜单运行“卸载 padmate lite”。只删除本安装器放入的程序文件、快捷方式和卸载项，不会删除 `%APPDATA%\padmate` 中的配置/用户数据，也不会动安装目录里其他文件。
+
+## 使用
+
+1. 如果原版 padmate 或旧版 padmate lite 正在运行，先退出（托盘右键 → 退出）。
+2. 从桌面/开始菜单启动 **padmate lite**，或者直接运行免安装目录里的 `padmate-lite.exe`。
+3. 关闭窗口（点 X）只是隐藏到托盘；**最小化窗口会释放整个 WebView2 界面并回收内存**，映射继续工作；再打开窗口时界面自动重建。
+4. 托盘图标右键：**打开窗口 / 退出**。
+5. 数据与旧版共用 `%APPDATA%\padmate`：`profiles\<id>\profile.json`、`config.json`、`state.json`、`radial.json`。修改前建议先备份这个目录。
+6. 需要 `WebView2Loader.dll` 与 `ui/` 和 exe 放在同一目录。
+
+## 界面与功能
+
+左侧栏切换 **映射 / 配置 / 脚本 / 设置**。映射页是 2D 手柄图片 + 标签/引线，点击标签可编辑绑定。
+
+- **按键映射**：键盘组合键、鼠标事件、`press` / `tap` / `hold`、层、`block`、`functionSet`；摇杆支持 standard / eightWay / fourWay / fourWayDiagonal / knob / mouse 六种模式，带死区、饱和、斜向、滞回。只在前台程序匹配规则时输出，不读取窗口标题。
+- **呼出轮盘快捷键**：映射页的“呼出轮盘”标签，左右摇杆各一张卡片。
+  - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后按功能键执行普通映射，不打开径向菜单。状态保存在 `radial.json` 的 `enabled`。
+  - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。点击方向输入框后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`；留空的方向不触发。还可以为方向起一个显示名称（最多 24 字符）。
+  - 按住功能键（Xbox 默认 Start，可在“设置 → 手柄”更改）呼出轮盘，再推动左或右摇杆；**摇杆回到中间时触发并关闭**，只按住功能键不会触发。
+  - **每次只使用先推动的那只摇杆**；轮盘打开时摇杆临时按方向处理（旋钮/鼠标模式也能用），关闭后恢复。
+  - 每个摇杆的 8 个方向在专属轮盘层 `__wheel_ls` / `__wheel_rs` 中写入 `block`，未设置的方向不会透传到平时绑定。
+- **径向菜单（原生 GDI+ 悬浮窗）**：深色玻璃卡片，当前方向以薄荷绿渐变高亮；窗口置顶、鼠标穿透、不抢焦点，主窗口藏在托盘时也能弹出。位置/大小/旋转在“呼出轮盘”页调整并即时保存（`radial.json` 的 `x`/`y`/`enabled` 等）。
+- **开机自启动**：设置页的 **“登录时启动”** 开关（默认关闭）。开启时写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 值 `padmate-lite`，不需要管理员权限；关闭即删除。
+- **按软件自动切换配置**：配置页的“用于”旁点“添加软件”，支持三种方式：
+  - **点选窗口…**：切到目标程序并点击它的窗口，读取当前前台程序的 exe；不读取窗口标题。
+  - **从已安装的软件中选择…**：扫描当前用户和所有用户的开始菜单快捷方式，解析 `.lnk` 的可执行文件目标，并过滤系统组件、卸载程序、安装器等。
+  - **浏览…**：用文件对话框选择本机 `.exe`，按文件名绑定。
+  - 绑定保存在 `config.json` 的 `rules`（按 exe 名匹配配置）；只在“按软件自动切换配置”开启时生效。
+
+### 未实现 / 占位
+
+- 脚本执行、脚本/宏管理（`script` 动作保留但不执行；脚本页是空壳）。
+- 更新检查/下载、延迟测试、overlay 开关、配置修复/备份导出、快捷提示单导出。
+- SDL 多手柄、震动、LED、原始输入监视、Joy-Con 2、DualSense/DualShock/Switch 支持。
+- 日志页已删除（日志入口不再显示）。
+
+## 截图
+
+![映射页：原版界面 + 2D 手柄图片（“平时 / 呼出轮盘”两个标签）](padmate-rs/docs/screenshot-keys.png)
+
+![呼出轮盘页：按住功能键呼出，左右摇杆各四个主方向，可再加斜向；每个方向可设置快捷键和显示名称](padmate-rs/docs/screenshot-wheel.png)
+
+![图标改色：之前（深蓝黑 + 薄荷绿）与现在（蓝紫渐变 + 白色手柄）](padmate-rs/docs/icon-before-after.png)
+
+## 从源码构建
+
+需要：
+
+- Windows 10/11 x64；
+- Rust stable 的 `x86_64-pc-windows-gnu` 工具链（默认 host 即可）；
+- [Node.js](https://nodejs.org/)（仅用于把图标/版本信息写入 exe；可用 `PADMATE_NODE` 指定 `node.exe`）；
+- MinGW binutils（`ld`、`dlltool`）。如果放在 `tools\mingw-binutils\mingw64\bin` 会被自动加入 PATH；否则请确保已在 PATH 中。仓库不重新分发这套 GPL 工具；
+- NSIS 3.10：仓库自带的 `tools/nsis-portable/` 会被自动使用，也可把 `makensis` 放进 PATH。
+
+```powershell
+cd padmate-rs
+$env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
+.\build-release.ps1
+```
+
+脚本会：
+
+1. `cargo build --release --locked --bin padmate-web`；
+2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
+3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.1.0-setup.exe`。
+
+说明：
+
+- 如果仓库所在路径包含非 ASCII 字符，GNU `ld` 可能无法处理目标目录。可把 `CARGO_TARGET_DIR` 设为纯 ASCII 路径，例如 `$env:CARGO_TARGET_DIR = 'D:\padmate-rs-target'`；脚本会通过 `cargo metadata` 读取实际 target 目录。
+- 仓库不提交 `.cargo/config.toml`；如需使用 crates.io 镜像或自定义 `target-dir`，请在自己的 `.cargo/config.toml` 中配置。
+- 运行测试：`cargo test --lib`（46 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、配置规则和桌面集成等）。
+- `padmate-rs/ui/` 是已构建好的前端产物；其源码在 `app/`（来自上游 padmate 的 `app/` 快照，MIT，已包含本项目的界面改动）。重新构建前端请参考 `app/package.json` 中的脚本，并把 renderer 的输出目录放到 `padmate-rs/ui/`；普通使用者不需要重新构建前端。
+
+## 项目结构
+
+| 路径 | 内容 |
+|---|---|
+| `padmate-rs/` | Rust 运行时、映射引擎、WebView2 宿主、径向菜单、托盘、安装测试等 |
+| `padmate-rs/ui/` | 已构建的渲染层（来自 `app/`，被 WebView2 加载） |
+| `padmate-rs/assets/` | 改色后的图标、手柄图片资源 |
+| `padmate-rs/tools/` | 图标写入脚本及 `resedit` 依赖 |
+| `app/` | 上游 padmate 的前端源码快照（MIT），含本项目界面修改 |
+| `packaging/` | NSIS 安装器脚本 |
+| `tools/` | NSIS 3.10、WebView2Loader，以及可选的本地 binutils 目录 |
+| `dist/` | 构建输出（被 `.gitignore` 忽略；发布时由 GitHub Releases 提供） |
+
+## 致谢
+
+再一次，真心感谢 **[Cui Yuxuan（@wdcyxxycdw）](https://github.com/wdcyxxycdw)** 创作并开源了 padmate。这个项目的界面、图标、交互和配置格式都建立在他的工作之上；所有为 padmate lite 付出的努力，都应当首先归功于原版打下的基础。详细来源与许可见 [CREDITS.md](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md)。
+
+> **关于身份：** padmate lite 不是 padmate 官方发行版，与原作者没有隶属或背书关系。padmate lite 的问题请反馈到本仓库，不要打扰原项目；原版 padmate 的问题请反馈给[上游](https://github.com/wdcyxxycdw/padmate/issues)。
+
+## License
+
+MIT。原项目与 padmate lite 的版权声明见 [LICENSE](https://github.com/MizupiG/padmate-lite/blob/main/LICENSE)；上游原始许可证见 [LICENSE.padmate](https://github.com/MizupiG/padmate-lite/blob/main/LICENSE.padmate)。
+
+---
+
+## English
+
+**padmate lite** is a lightweight, unofficial community rewrite of [padmate](https://github.com/wdcyxxycdw/padmate): a Windows gamepad-to-keyboard mapper with a Rust/Win32 runtime and the original padmate WebView2 interface.
+
+**Huge thanks to the original author, [Cui Yuxuan (@wdcyxxycdw)](https://github.com/wdcyxxycdw)**, for creating and open-sourcing padmate. The interface, icon, configuration format, and interaction design come from his work. padmate lite is not an official release and is not affiliated with or endorsed by the original author. If you need the full feature set (scripts, macros, more controller types, multi-controller support), please use and support the original padmate project.

@@ -1,0 +1,23 @@
+# Build output
+/dist/
+/padmate-rs/target/
+/padmate-rs/.cargo/config.toml
+
+# Frontend dependencies / build caches (the source in app/ is tracked)
+/app/node_modules/
+/app/out/
+/app/dist/
+/app/release/
+/app/test-results/
+/app/playwright-report/
+*.tsbuildinfo
+
+# Editors and local files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/
+*.log
+*.stackdump
+Thumbs.db
+.DS_Store
