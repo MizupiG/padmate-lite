@@ -26,6 +26,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 ## 安装
 
 1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.1.0-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.1.0-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.1.0-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 SHA-256：`2886DE670E03D6293E7B5B8627D2507EA9B4626E27DF563F14F45D06DDC0C349`。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
