@@ -39,6 +39,13 @@ padmate lite 的运行时依赖包括（详见 `padmate-rs/Cargo.lock`）：
 
 界面源码中的依赖见 `app/package.json`。各组件分别遵循其各自的许可证。
 
+## 开发协助 / Development assistance
+
+- **DeepSeek Harness**（AI 编码助手）：协助实现 Rust 运行时与修复问题，整理中英文文档，并协助完成测试和发布。
+- **MizupiG**：项目维护者，负责需求、测试与发布。
+
+DeepSeek Harness 是 AI 编码助手，没有 GitHub 账号，因此不会出现在 GitHub 自动统计的 Contributors 列表里；它在 [README 的 Contributors 部分](README.md#contributors--贡献者) 以文字形式致谢。
+
 ## 再次感谢
 
 谢谢 Cui Yuxuan，也谢谢所有为 padmate 提交代码、文档、翻译、问题反馈和设计建议的贡献者。你们让一个“把闲置手柄变成生产力工具”的想法变得完整而好用。

@@ -120,6 +120,14 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 | `tools/` | NSIS 3.10、WebView2Loader，以及可选的本地 binutils 目录 |
 | `dist/` | 构建输出（被 `.gitignore` 忽略；发布时由 GitHub Releases 提供） |
 
+## Contributors / 贡献者
+
+感谢每一位让 padmate lite 变得更好的人：
+
+- **Cui Yuxuan（[@wdcyxxycdw](https://github.com/wdcyxxycdw)）** — 原版 padmate 的作者。本项目的界面、图标、设计语言和配置格式源自他的作品，详见[致谢与来源](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md)。
+- **MizupiG（[@MizupiG](https://github.com/MizupiG)）** — padmate lite 的维护者、构建与发布者。
+- **DeepSeek Harness（AI 编码助手）** — 协助实现 Rust 运行时、修复问题，以及测试、文档和发布流程。
+
 ## 致谢
 
 再一次，真心感谢 **[Cui Yuxuan（@wdcyxxycdw）](https://github.com/wdcyxxycdw)** 创作并开源了 padmate。这个项目的界面、图标、交互和配置格式都建立在他的工作之上；所有为 padmate lite 付出的努力，都应当首先归功于原版打下的基础。详细来源与许可见 [CREDITS.md](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md)。
@@ -137,3 +145,5 @@ MIT。原项目与 padmate lite 的版权声明见 [LICENSE](https://github.com/
 **padmate lite** is a lightweight, unofficial community rewrite of [padmate](https://github.com/wdcyxxycdw/padmate): a Windows gamepad-to-keyboard mapper with a Rust/Win32 runtime and the original padmate WebView2 interface.
 
 **Huge thanks to the original author, [Cui Yuxuan (@wdcyxxycdw)](https://github.com/wdcyxxycdw)**, for creating and open-sourcing padmate. The interface, icon, configuration format, and interaction design come from his work. padmate lite is not an official release and is not affiliated with or endorsed by the original author. If you need the full feature set (scripts, macros, more controller types, multi-controller support), please use and support the original padmate project.
+
+**Contributors:** **Cui Yuxuan (@wdcyxxycdw)** (original padmate author, whose work this project builds upon), **MizupiG** (padmate lite maintainer), and **DeepSeek Harness** (AI coding assistant: implementation, fixes, testing, documentation and release).
