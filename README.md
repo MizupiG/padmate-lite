@@ -2,14 +2,7 @@
 
 **Windows 上的轻量 Xbox (XInput) 手柄 → 键盘映射器：Rust 运行时 + 原版 padmate 界面（WebView2）。**
 
-[下载安装包](https://github.com/MizupiG/padmate-lite/releases/latest) · [致谢与来源](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md) · [原版 padmate](https://github.com/wdcyxxycdw/padmate)
-
-> [!IMPORTANT]
-> **特别感谢原作者 [Cui Yuxuan（@wdcyxxycdw）](https://github.com/wdcyxxycdw)！**
-> 
-> 起因是我在红薯上刷到了这个程序,下载下来后试了一下,哇噻!这也太牛*了,就是我发现后台占用有1个g那么大,我的电脑才16g内存,现在内存什么的也不便宜,然后我就去和dsh大谈三天整了个后台占用小的，带有我的想法的版本出来;我希望所有热爱画画的人都不会因设备条件受限而无法更好的创作。可能有一些bug我没测出来，甚至安装都可能有bug，希望能提供反馈，条件允许的话可以先拿ai修（只有这段话是我自己写的其他全都是dsh写的嘻嘻）
->
-> padmate lite 的界面、图标、配置格式与许多设计都来自他创作的 **[padmate](https://github.com/wdcyxxycdw/padmate)**。没有原作者的作品，就没有这个项目。原版 padmate 功能更完整、设备支持更广；如果你需要脚本、宏、多手柄或更多手柄型号，请使用并支持原版。也请把 Star 送给原作者：<https://github.com/wdcyxxycdw/padmate>。
+[下载安装包](https://github.com/MizupiG/padmate-lite/releases/latest) · [项目故事](#项目故事) · [原作者与来源](#原作者与来源) · [致谢与来源](https://github.com/MizupiG/padmate-lite/blob/main/CREDITS.md)
 
 ## 这是什么
 
@@ -119,6 +112,16 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 | `packaging/` | NSIS 安装器脚本 |
 | `tools/` | NSIS 3.10、WebView2Loader，以及可选的本地 binutils 目录 |
 | `dist/` | 构建输出（被 `.gitignore` 忽略；发布时由 GitHub Releases 提供） |
+
+## 项目故事
+
+> 起因是我在红薯上刷到了这个程序,下载下来后试了一下,哇噻!这也太牛*了,就是我发现后台占用有1个g那么大,我的电脑才16g内存,现在内存什么的也不便宜,然后我就去和dsh大谈三天整了个后台占用小的，带有我的想法的版本出来;我希望所有热爱画画的人都不会因设备条件受限而无法更好的创作。可能有一些bug我没测出来，甚至安装都可能有bug，希望能提供反馈，条件允许的话可以先拿ai修（只有这段话是我自己写的其他全都是dsh写的嘻嘻）
+
+## 原作者与来源
+
+**特别感谢原作者 [Cui Yuxuan（@wdcyxxycdw）](https://github.com/wdcyxxycdw)！**
+
+padmate lite 的界面、图标、配置格式与许多设计都来自他创作的 **[padmate](https://github.com/wdcyxxycdw/padmate)**。没有原作者的作品，就没有这个项目。原版 padmate 功能更完整、设备支持更广；如果你需要脚本、宏、多手柄或更多手柄型号，请使用并支持原版。也请把 Star 送给原作者：<https://github.com/wdcyxxycdw/padmate>。
 
 ## Contributors / 贡献者
 
