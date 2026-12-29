@@ -748,7 +748,10 @@ impl Bridge {
     }
 
     fn language_path(&self) -> PathBuf {
-        self.data.join("ui").join("language.json")
+        // The data directory is the installation folder now, whose `ui`
+        // subfolder holds the renderer files. Keep the language preference
+        // beside config.json so an update that replaces `ui` preserves it.
+        self.data.join("language.json")
     }
 
     fn get_language(&self) -> Value {

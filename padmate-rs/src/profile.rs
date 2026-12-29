@@ -4,6 +4,7 @@
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::SystemTime;
 
 pub const CONTROLS: [&str; 36] = [
@@ -497,7 +498,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             default_profile: "default".to_string(),
             function_key: "start".to_string(),
             rules: Vec::new(),
@@ -636,7 +637,6 @@ pub enum StickMode {
     FourWay,
     FourWayDiagonal,
     Knob,
-    Mouse,
 }
 
 impl StickMode {
@@ -646,7 +646,10 @@ impl StickMode {
             "fourWay" => StickMode::FourWay,
             "fourWayDiagonal" => StickMode::FourWayDiagonal,
             "knob" => StickMode::Knob,
-            "mouse" => StickMode::Mouse,
+            // The pointer-moving stick was never implemented by the lite
+            // engine. Old profiles that selected it fall back to the useful
+            // four-way direction mapping instead of becoming dead controls.
+            "mouse" => StickMode::FourWay,
             _ => StickMode::Standard,
         }
     }
@@ -731,14 +734,104 @@ pub struct ProfileEntry {
     pub name: String,
 }
 
+/// User data files copied from the shared padmate data dir on first run.
+const MIGRATED_DATA: [&str; 8] = [
+    "config.json",
+    "state.json",
+    "radial.json",
+    "language.json",
+    "profiles",
+    "bundled.json",
+    "macros",
+    "scripts",
+];
+
+fn has_padmate_data(dir: &Path) -> bool {
+    MIGRATED_DATA.iter().any(|name| dir.join(name).exists())
+}
+
+fn copy_missing_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
+    // Never overwrite anything already in the installation folder.
+    if dst.exists() {
+        return Ok(());
+    }
+    if src.is_dir() {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            copy_missing_dir(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+    } else {
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(src, dst)?;
+    }
+    Ok(())
+}
+
+fn ensure_default_config(dir: &Path) {
+    let path = dir.join("config.json");
+    if path.exists() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    // Auto-switching profiles is opt-in now. A fresh install (or one whose
+    // config was deleted) starts with a real config.json next to the exe.
+    let _ = std::fs::write(&path, "{\n  \"enabled\": false\n}\n");
+}
+
+/// Prepare `dir` as the user data dir: on first use, copy the user data from
+/// padmate's shared `%APPDATA%\padmate` folder, then make sure config.json
+/// exists. Browser cache and logs are deliberately not copied; the language
+/// file from the old `ui\language.json` location moves beside the exe.
+fn prepare_data_dir_with_legacy(dir: &Path, legacy: Option<&Path>) {
+    if let Some(legacy) = legacy {
+        if dir != legacy && !has_padmate_data(dir) && has_padmate_data(legacy) {
+            if let Ok(entries) = std::fs::read_dir(legacy) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name();
+                    if matches!(
+                        name.to_string_lossy().as_ref(),
+                        "webview" | "logs" | "startup" | "ui"
+                    ) {
+                        continue;
+                    }
+                    let _ = copy_missing_dir(&entry.path(), &dir.join(name));
+                }
+            }
+            let old_language = legacy.join("ui").join("language.json");
+            let language = dir.join("language.json");
+            if old_language.is_file() && !language.exists() {
+                let _ = std::fs::copy(&old_language, &language);
+            }
+        }
+    }
+    ensure_default_config(dir);
+}
+
+/// The lite app keeps its own data beside the executable, so cleaning or
+/// removing the original padmate (which uses `%APPDATA%\padmate`) does not
+/// take padmate lite's profiles or settings with it. `PADMATE_DATA_DIR`
+/// remains an explicit override for development and tests.
 pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("PADMATE_DATA_DIR") {
-        return PathBuf::from(d);
+        let dir = PathBuf::from(d);
+        ensure_default_config(&dir);
+        return dir;
     }
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        return PathBuf::from(appdata).join("padmate");
-    }
-    PathBuf::from("padmate-data")
+    static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+    DATA_DIR
+        .get_or_init(|| {
+            let dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(Path::to_path_buf))
+                .unwrap_or_else(|| PathBuf::from("."));
+            let legacy = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("padmate"));
+            prepare_data_dir_with_legacy(&dir, legacy.as_deref());
+            dir
+        })
+        .clone()
 }
 
 pub fn profiles_dir() -> PathBuf {
@@ -915,7 +1008,7 @@ mod tests {
 
     #[test]
     fn pick_rule_first_enabled_match() {
-        let cfg = Config::from_value(&json!({"rules": [
+        let cfg = Config::from_value(&json!({"enabled": true, "rules": [
             {"exe": "a.exe", "profile": "one", "enabled": false},
             {"exe": "A.exe", "profile": "two"},
             {"exe": "a.exe", "profile": "three"}
@@ -938,7 +1031,7 @@ mod tests {
 
     #[test]
     fn pick_path_rule_and_disabled_selection() {
-        let cfg = Config::from_value(&json!({"rules": [
+        let cfg = Config::from_value(&json!({"enabled": true, "rules": [
             {"exe": r"D:\B\A.exe", "profile": "one"},
             {"exe": "A.exe", "profile": "two"}
         ]}));
@@ -969,5 +1062,102 @@ mod tests {
         assert!(!disabled.enabled);
         assert!(!RadialConfig::from_value(&disabled.to_json()).enabled);
         assert_eq!(RadialConfig::from_value(&defaults.to_json()), defaults);
+    }
+
+    #[test]
+    fn mouse_stick_mode_reads_as_four_way() {
+        assert_eq!(StickMode::from_value("mouse"), StickMode::FourWay);
+        assert_eq!(StickMode::from_value("knob"), StickMode::Knob);
+        assert!(!Config::default().enabled);
+        assert!(!Config::from_value(&json!({})).enabled);
+        assert!(Config::from_value(&json!({"enabled": true})).enabled);
+    }
+
+    fn temp_data_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "padmate-profile-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn first_run_migrates_old_data_but_not_caches() {
+        let root = temp_data_dir("migrate");
+        let legacy = root.join("legacy");
+        let target = root.join("install");
+        std::fs::create_dir_all(legacy.join("profiles").join("1")).unwrap();
+        std::fs::create_dir_all(legacy.join("ui")).unwrap();
+        std::fs::create_dir_all(legacy.join("webview")).unwrap();
+        std::fs::create_dir_all(legacy.join("logs")).unwrap();
+        std::fs::create_dir_all(legacy.join("macros")).unwrap();
+        std::fs::create_dir_all(target.join("ui")).unwrap();
+        std::fs::write(legacy.join("config.json"), "{\"enabled\":true}\n").unwrap();
+        std::fs::write(legacy.join("profiles/1/profile.json"), "{\"name\":\"1\"}").unwrap();
+        std::fs::write(legacy.join("ui/language.json"), "{\"language\":\"en\"}").unwrap();
+        std::fs::write(legacy.join("webview/cache.bin"), b"cache").unwrap();
+        std::fs::write(legacy.join("logs/padmated.log"), b"log").unwrap();
+        std::fs::write(legacy.join("macros/a.js"), "// macro").unwrap();
+        std::fs::write(target.join("ui/index.html"), "installer ui").unwrap();
+
+        prepare_data_dir_with_legacy(&target, Some(&legacy));
+
+        assert_eq!(
+            std::fs::read_to_string(target.join("config.json")).unwrap(),
+            "{\"enabled\":true}\n"
+        );
+        assert!(target.join("profiles/1/profile.json").is_file());
+        assert!(target.join("macros/a.js").is_file());
+        assert!(target.join("language.json").is_file());
+        assert!(!target.join("webview").exists());
+        assert!(!target.join("logs").exists());
+        assert_eq!(
+            std::fs::read_to_string(target.join("ui/index.html")).unwrap(),
+            "installer ui"
+        );
+
+        // A later run never overwrites edits made inside the installation.
+        std::fs::write(target.join("config.json"), "{\"enabled\":false}\n").unwrap();
+        prepare_data_dir_with_legacy(&target, Some(&legacy));
+        assert_eq!(
+            std::fs::read_to_string(target.join("config.json")).unwrap(),
+            "{\"enabled\":false}\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fresh_install_gets_a_disabled_default_config() {
+        let root = temp_data_dir("fresh");
+        let target = root.join("install");
+        std::fs::create_dir_all(&target).unwrap();
+
+        prepare_data_dir_with_legacy(&target, None);
+
+        let cfg = read_config(&target);
+        assert!(!cfg.enabled);
+        assert!(target.join("config.json").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn existing_install_data_wins_over_legacy_copy() {
+        let root = temp_data_dir("existing");
+        let legacy = root.join("legacy");
+        let target = root.join("install");
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(legacy.join("config.json"), "{\"enabled\":true}\n").unwrap();
+        std::fs::write(target.join("config.json"), "{\"enabled\":false}\n").unwrap();
+
+        prepare_data_dir_with_legacy(&target, Some(&legacy));
+
+        assert_eq!(
+            std::fs::read_to_string(target.join("config.json")).unwrap(),
+            "{\"enabled\":false}\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

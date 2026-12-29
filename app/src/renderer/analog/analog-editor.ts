@@ -65,14 +65,6 @@ export const dpadDefaults: Required<ProfileDpad> = {
 export const axisThresholdDefault = 0.3;
 /** The degrees one knob tick may turn (`analog.ls.knobStepDeg`). */
 export const knobStepRange = { min: 10, max: 180 } as const;
-/**
- * The pointer speed in px/s at full travel that a mouse-mode stick may set
- * (`analog.ls.mouseSpeed`). The slider stops at `slider`; the number
- * field goes up to `max`.
- */
-export const mouseSpeedRange = { min: 50, max: 10000, slider: 4000 } as const;
-/** The smoothing time of a mouse-mode stick in ms (`mouseSmoothingMs`). */
-export const mouseSmoothingRange = { min: 0, max: 500 } as const;
 
 export function analogGroup(control: string): AnalogGroup | null {
   control = canonicalControl(control);
@@ -108,11 +100,11 @@ export function analogGroup(control: string): AnalogGroup | null {
 
 /**
  * The directions a stick or d-pad mode emits, in grid order. A knob emits
- * none: it turns the stick into the two tick controls. A stick that
- * moves the pointer emits none either.
+ * none: it turns the stick into the two tick controls. The retired `mouse`
+ * mode reads as four-way, so old profiles still show their direction keys.
  */
 export function modeDirections(mode: string): readonly Direction[] {
-  return mode === "knob" || mode === "mouse"
+  return mode === "knob"
     ? []
     : mode === "fourWayDiagonal"
       ? diagonalDirections
@@ -146,27 +138,34 @@ export function directionControls(
 }
 
 /**
- * The mode the stick drawer shows as selected. It offers fourWay, knob and
- * mouse only. A stick without a mode (the engine's default, `standard`)
- * reads as fourWay, and the first edit writes it (`settleStickMode`). The
- * modes the drawer no longer offers, eightWay and fourWayDiagonal, stay what
- * they are, so none of the offered ones matches and none is selected.
+ * The mode the stick drawer shows as selected. It offers fourWay and knob
+ * only. A stick without a mode (the engine's default, `standard`) or with
+ * the retired `mouse` mode reads as fourWay, and the first edit writes it
+ * (`settleStickMode`). The modes the drawer no longer offers, eightWay and
+ * fourWayDiagonal, stay what they are, so none of the offered ones matches
+ * and none is selected.
  */
 export function shownStickMode(
   mode: ProfileStick["mode"] = stickDefaults.mode,
 ): NonNullable<ProfileStick["mode"]> {
-  return mode === "standard" ? "fourWay" : mode;
+  return mode === "standard" || mode === "mouse" ? "fourWay" : mode;
 }
 
 /**
- * Writes fourWay as the mode of a stick that has none or is in standard, which
- * the drawer shows as fourWay; any other mode is kept (the same object comes
- * back). The stick drawer applies it to every edit it saves, so opening the
- * drawer alone rewrites nothing.
+ * Writes fourWay as the mode of a stick that has none, is in standard, or
+ * still uses the retired mouse mode, all of which the drawer shows as
+ * fourWay; any other mode is kept (the same object comes back). The stick
+ * drawer applies it to every edit it saves, so opening the drawer alone
+ * rewrites nothing.
  */
 export function settleStickMode(profile: Profile, group: "ls" | "rs"): Profile {
   const stick = profile.analog?.[group];
-  if (stick?.mode !== undefined && stick.mode !== "standard") return profile;
+  if (
+    stick?.mode !== undefined &&
+    stick.mode !== "standard" &&
+    stick.mode !== "mouse"
+  )
+    return profile;
   return setAnalogSettings(profile, group, { ...stick, mode: "fourWay" });
 }
 
@@ -323,10 +322,10 @@ export interface StickReading {
 /**
  * Which virtual directions a stick position presses. It mirrors the engine's
  * readStick, directionsFor and ringWant (internal/engine) without the
- * time-dependent hysteresis and delay. A knob presses no
- * direction: its ticks come from the angle over time. A stick that moves the
- * pointer presses none either. x and y are SDL axes normalized to
- * -1–1, with y positive downwards.
+ * time-dependent hysteresis and delay. A knob presses no direction: its
+ * ticks come from the angle over time. The retired mouse mode reads as
+ * four-way. x and y are SDL axes normalized to -1–1, with y positive
+ * downwards.
  */
 export function stickReading(
   x: number,
@@ -355,7 +354,7 @@ export function stickReading(
   let angle = (Math.atan2(x, up) * 180) / Math.PI;
   if (angle < 0) angle += 360;
   const ring = magnitude >= settings.outerThreshold ? "outer" : "inner";
-  if (settings.mode === "knob" || settings.mode === "mouse")
+  if (settings.mode === "knob")
     return {
       magnitude,
       inDeadzone: false,
@@ -392,6 +391,7 @@ export function stickReading(
       )
         directions = [...diagonalPairs[diag]];
       break;
+    case "mouse":
     case "fourWay":
       directions = [card];
       sector = around(directionAngle[card], 45);
@@ -461,20 +461,6 @@ export function analogIssues(analog: ProfileAnalog = {}): AnalogIssue[] {
       settings.knobStepDeg,
       knobStepRange.min,
       knobStepRange.max,
-      true,
-    );
-    check(
-      `analog.${group}.mouseSpeed`,
-      settings.mouseSpeed,
-      mouseSpeedRange.min,
-      mouseSpeedRange.max,
-      true,
-    );
-    check(
-      `analog.${group}.mouseSmoothingMs`,
-      settings.mouseSmoothingMs,
-      mouseSmoothingRange.min,
-      mouseSmoothingRange.max,
       true,
     );
     check(
@@ -563,9 +549,7 @@ function allLayers(profile: Profile): ProfileLayer[] {
 /**
  * Whether any repeat of a stick's or trigger's controls sets minRateHz, in
  * any key group. Only then does the response curve (`analog.<group>.curve`)
- * have an effect: it shapes that rate and moves no threshold. A stick
- * that moves the pointer is the other case: there the curve is always
- * shown, beside the speed, and this does not decide it.
+ * have an effect: it shapes that rate and moves no threshold.
  */
 export function usesDepthRate(
   profile: Profile,

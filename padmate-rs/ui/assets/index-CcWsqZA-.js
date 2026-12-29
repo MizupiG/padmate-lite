@@ -1,4 +1,4 @@
-import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as effectiveKeysMode, ap as maxSteps, aq as settleShortcut, ar as missingMacroText, as as movedStep, at as isReservedShortcut, au as newStep, av as stepsAction, aw as registrationsFor, ax as axisPosition, ay as usesOnlyBase, az as bindingMaps, aA as withoutMinRate, aB as isStickPress, aC as withoutOrphanLabels, aD as isIgnoredControl, aE as BASE_LAYER, aF as inheritedChips, aG as controllerChips, aH as calloutFor, aI as bindingKey, aJ as usesHighFunctionKey, aK as keyText, aL as normaliseChord, aM as isHoldAction, aN as clientExports } from "./control-names-BaTGt2im.js";
+import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as effectiveKeysMode, ap as maxSteps, aq as settleShortcut, ar as missingMacroText, as as movedStep, at as isReservedShortcut, au as newStep, av as stepsAction, aw as registrationsFor, ax as axisPosition, ay as usesOnlyBase, az as bindingMaps, aA as withoutMinRate, aB as isStickPress, aC as withoutOrphanLabels, aD as isIgnoredControl, aE as BASE_LAYER, aF as inheritedChips, aG as controllerChips, aH as calloutFor, aI as bindingKey, aJ as usesHighFunctionKey, aK as keyText, aL as normaliseChord, aM as isHoldAction, aN as clientExports } from "./control-names-XfPivIIM.js";
 const createStoreImpl = (createState) => {
   let state;
   const listeners2 = /* @__PURE__ */ new Set();
@@ -1966,7 +1966,7 @@ function changeConfigText(text2, mutate) {
   return next ? configText(withoutRetired(next), text2.startsWith("\uFEFF")) : null;
 }
 function switchingEnabled(config) {
-  return config?.enabled !== false;
+  return config?.enabled === true;
 }
 function rulesOf(config) {
   return Array.isArray(config.rules) ? config.rules : [];
@@ -2077,7 +2077,7 @@ function setRuleEnabled(config, exe, profile, enabled) {
   return changed ? withRules(config, next) : null;
 }
 function setSwitching(config, enabled) {
-  return config.enabled !== false === enabled ? null : { ...config, enabled };
+  return config.enabled === true === enabled ? null : { ...config, enabled };
 }
 function removeProfileReferences(config, id) {
   const rules = rulesOf(config);
@@ -48673,8 +48673,6 @@ const triggerDefaults = {
 };
 const axisThresholdDefault = 0.3;
 const knobStepRange = { min: 10, max: 180 };
-const mouseSpeedRange = { min: 50, max: 1e4, slider: 4e3 };
-const mouseSmoothingRange = { min: 0, max: 500 };
 function analogGroup(control) {
   control = canonicalControl(control);
   if (control === "ls" || control === "leftstick" || control.startsWith("ls.") || /^left[xy][+-]$/.test(control))
@@ -48689,7 +48687,7 @@ function analogGroup(control) {
   return null;
 }
 function modeDirections(mode) {
-  return mode === "knob" || mode === "mouse" ? [] : mode === "fourWayDiagonal" ? diagonalDirections : mode === "eightWay" ? [...cardinalDirections, ...diagonalDirections] : cardinalDirections;
+  return mode === "knob" ? [] : mode === "fourWayDiagonal" ? diagonalDirections : mode === "eightWay" ? [...cardinalDirections, ...diagonalDirections] : cardinalDirections;
 }
 function knobControls(group) {
   return [`${group}.cw`, `${group}.ccw`];
@@ -48706,11 +48704,12 @@ function directionControls(group, mode) {
   );
 }
 function shownStickMode(mode = stickDefaults.mode) {
-  return mode === "standard" ? "fourWay" : mode;
+  return mode === "standard" || mode === "mouse" ? "fourWay" : mode;
 }
 function settleStickMode(profile, group) {
   const stick = profile.analog?.[group];
-  if (stick?.mode !== void 0 && stick.mode !== "standard") return profile;
+  if (stick?.mode !== void 0 && stick.mode !== "standard" && stick.mode !== "mouse")
+    return profile;
   return setAnalogSettings(profile, group, { ...stick, mode: "fourWay" });
 }
 function setAnalogSettings(profile, group, settings) {
@@ -48796,7 +48795,7 @@ function stickReading(x, y, value = {}, diagonalBound = () => true) {
   let angle = Math.atan2(x, up) * 180 / Math.PI;
   if (angle < 0) angle += 360;
   const ring = magnitude >= settings.outerThreshold ? "outer" : "inner";
-  if (settings.mode === "knob" || settings.mode === "mouse")
+  if (settings.mode === "knob")
     return {
       magnitude,
       inDeadzone: false,
@@ -48827,6 +48826,7 @@ function stickReading(x, y, value = {}, diagonalBound = () => true) {
       if (nearDiag && settings.diagonalFallback === "cardinals" && !diagonalBound(diag))
         directions = [...diagonalPairs[diag]];
       break;
+    case "mouse":
     case "fourWay":
       directions = [card];
       sector = around(directionAngle[card], 45);
@@ -48874,20 +48874,6 @@ function analogIssues(analog = {}) {
       settings.knobStepDeg,
       knobStepRange.min,
       knobStepRange.max,
-      true
-    );
-    check(
-      `analog.${group}.mouseSpeed`,
-      settings.mouseSpeed,
-      mouseSpeedRange.min,
-      mouseSpeedRange.max,
-      true
-    );
-    check(
-      `analog.${group}.mouseSmoothingMs`,
-      settings.mouseSmoothingMs,
-      mouseSmoothingRange.min,
-      mouseSmoothingRange.max,
       true
     );
     check(
@@ -51533,8 +51519,7 @@ function StickBody({
   const stick = { ...stickDefaults, ...stored };
   const shown = shownStickMode(stick.mode);
   const knob = stick.mode === "knob";
-  const mouse = stick.mode === "mouse";
-  const directional = !knob && !mouse;
+  const directional = !knob;
   const cardId = reactExports.useId();
   const host = reactExports.useRef(null);
   const params = useParamsMenu(host, menuRequest);
@@ -51593,7 +51578,7 @@ function StickBody({
     (issue) => issue.path.startsWith(`analog.${group}.`) || issue.path === "analog.axisThreshold"
   );
   const pressedDirection = combinedDirection(reading.directions);
-  const where = mouse && reading.magnitude > 0 ? t("移动指针", "Moving pointer") : reading.active ? knob ? `${Math.round(reading.angle ?? 0) % 360}°` : pressedDirection ? directionName(pressedDirection, language) : reading.directions.map((direction) => directionName(direction, language)).join("+") : Math.hypot(x, y) < 0.02 ? t("居中", "centered") : reading.inDeadzone ? t("死区内", "in dead zone") : t("未到触发幅度", "below trigger point");
+  const where = reading.active ? knob ? `${Math.round(reading.angle ?? 0) % 360}°` : pressedDirection ? directionName(pressedDirection, language) : reading.directions.map((direction) => directionName(direction, language)).join("+") : Math.hypot(x, y) < 0.02 ? t("居中", "centered") : reading.inDeadzone ? t("死区内", "in dead zone") : t("未到触发幅度", "below trigger point");
   const percent = Math.round(reading.magnitude * 100);
   const modeCaption = {
     fourWay: t(
@@ -51664,8 +51649,7 @@ function StickBody({
               onChange: setMode,
               options: [
                 { value: "fourWay", label: t("四方向", "4 directions") },
-                { value: "knob", label: t("旋钮", "Knob") },
-                { value: "mouse", label: t("鼠标", "Mouse") }
+                { value: "knob", label: t("旋钮", "Knob") }
               ]
             }
           ),
@@ -51787,54 +51771,7 @@ function StickBody({
               )
             ] }, key);
           })
-        ] }) : mouse ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "analog-section", children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "fieldset",
-          {
-            className: "analog-fieldset analog-fields",
-            disabled,
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                SliderField,
-                {
-                  label: t("速度", "Speed"),
-                  value: stick.mouseSpeed,
-                  min: mouseSpeedRange.min,
-                  max: mouseSpeedRange.max,
-                  sliderMax: mouseSpeedRange.slider,
-                  step: 10,
-                  unit: "px/s",
-                  integer: true,
-                  language,
-                  onCommit: (mouseSpeed, options) => update({ mouseSpeed }, options)
-                }
-              ),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(SettingRow, { label: t("响应曲线", "Response curve"), children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-                Segmented,
-                {
-                  small: true,
-                  className: "analog-mode",
-                  label: t("响应曲线", "Response curve"),
-                  value: stick.curve,
-                  onChange: (next) => update({ curve: next }),
-                  options: curveOptions(language)
-                }
-              ) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                SettingField,
-                {
-                  language,
-                  label: t("平滑", "Smoothing"),
-                  value: stick.mouseSmoothingMs,
-                  min: mouseSmoothingRange.min,
-                  max: mouseSmoothingRange.max,
-                  integer: true,
-                  unit: "ms",
-                  onCommit: (mouseSmoothingMs) => update({ mouseSmoothingMs })
-                }
-              )
-            ]
-          }
-        ) }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "analog-section", children: [
+        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "analog-section", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "analog-section-head", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "field-label", children: gridTitle }),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -51913,10 +51850,7 @@ function StickBody({
                       {
                         language,
                         label: t("触发幅度", "Trigger point"),
-                        hint: mouse ? t(
-                          "只用于“朝任意方向推动”、轻推和重推；指针一推出死区就开始移动。",
-                          "Only for Push in any direction, Light push and Hard push; the pointer moves as soon as the stick leaves the dead zone."
-                        ) : t(
+                        hint: t(
                           "推出死区后，达到此幅度才按下方向。",
                           "After the dead zone, directions press at this travel."
                         ),
@@ -51960,7 +51894,7 @@ function StickBody({
                         onCommit: (directionDelayMs) => update({ directionDelayMs })
                       }
                     ),
-                    curve && !mouse && /* @__PURE__ */ jsxRuntimeExports.jsx(SettingRow, { label: t("响应曲线", "Response curve"), children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    curve && /* @__PURE__ */ jsxRuntimeExports.jsx(SettingRow, { label: t("响应曲线", "Response curve"), children: /* @__PURE__ */ jsxRuntimeExports.jsx(
                       Segmented,
                       {
                         small: true,
@@ -52245,7 +52179,7 @@ function StickVisual({
   const py = center + y * scale * radius;
   const clamp2 = (value) => Math.max(0, Math.min(1, value));
   const half = settings.diagonalWidth / 2;
-  const boundaries = settings.mode === "fourWayDiagonal" || settings.mode === "knob" || settings.mode === "mouse" ? [] : settings.mode === "fourWay" ? [45, 135, 225, 315] : [45, 135, 225, 315].flatMap((angle) => [angle - half, angle + half]);
+  const boundaries = settings.mode === "fourWayDiagonal" || settings.mode === "knob" ? [] : settings.mode === "fourWay" ? [45, 135, 225, 315] : [45, 135, 225, 315].flatMap((angle) => [angle - half, angle + half]);
   const outerRadius = clamp2(
     settings.deadzone + clamp2(settings.outerThreshold) * Math.max(0, settings.saturation - settings.deadzone)
   ) * radius;

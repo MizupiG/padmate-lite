@@ -1046,7 +1046,7 @@ describe("profile library state", () => {
     const { b, store, stop } = await library();
     const outcome = await store
       .getState()
-      .updateConfig((config) => setSwitching(config, true));
+      .updateConfig((config) => setSwitching(config, false));
     expect(outcome.ok).toBe(true);
     expect(b.api.putConfig).not.toHaveBeenCalled();
     expect(store.getState().librarySave.state).toBe("idle");
@@ -1134,7 +1134,7 @@ describe("profile library state", () => {
       });
     const outcome = await store
       .getState()
-      .updateConfig((config) => setSwitching(config, false));
+      .updateConfig((config) => setSwitching(config, true));
     expect(outcome).toMatchObject({
       ok: false,
       failure: { kind: "configConflict" },
@@ -1151,7 +1151,7 @@ describe("profile library state", () => {
     b.api.putConfig.mockRejectedValueOnce(new Error("access denied"));
     const outcome = await store
       .getState()
-      .updateConfig((config) => setSwitching(config, false));
+      .updateConfig((config) => setSwitching(config, true));
     expect(outcome).toMatchObject({ ok: false, failure: { kind: "error" } });
     expect(b.api.putConfig).toHaveBeenCalledTimes(1);
     expect(store.getState().error).toBe("access denied");
@@ -1203,7 +1203,7 @@ describe("profile library state", () => {
     b.api.putConfig.mockReturnValueOnce(put.promise);
     const saving = store
       .getState()
-      .updateConfig((config) => setSwitching(config, false));
+      .updateConfig((config) => setSwitching(config, true));
     await vi.waitFor(() => expect(b.api.putConfig).toHaveBeenCalled());
     b.event("profile.changed", { kind: "config", revision: "mine" });
     expect(reads()).toBe(before + 1);
@@ -1215,7 +1215,7 @@ describe("profile library state", () => {
     b.api.putConfig.mockReturnValueOnce(again.promise);
     const next = store
       .getState()
-      .updateConfig((config) => setSwitching(config, true));
+      .updateConfig((config) => setSwitching(config, false));
     await vi.waitFor(() => expect(b.api.putConfig).toHaveBeenCalledTimes(2));
     b.event("profile.changed", { kind: "config", revision: "elsewhere" });
     again.resolve({
@@ -1986,7 +1986,7 @@ describe("profile library state", () => {
     b.api.putConfig.mockReturnValueOnce(put.promise);
     const saving = store
       .getState()
-      .updateConfig((config) => setSwitching(config, false));
+      .updateConfig((config) => setSwitching(config, true));
     await vi.waitFor(() => expect(b.api.putConfig).toHaveBeenCalled());
     b.disconnect();
     b.api.getConfig.mockResolvedValueOnce({
@@ -2002,7 +2002,7 @@ describe("profile library state", () => {
     // A new write does not wait behind the old one.
     const next = await store
       .getState()
-      .updateConfig((config) => setSwitching(config, false));
+      .updateConfig((config) => setSwitching(config, true));
     expect(next.ok).toBe(true);
     expect(b.api.putConfig.mock.calls[1]?.[1]).toBe("newsession");
     put.resolve({ revision: "old", applied: true, restartRequired: false });

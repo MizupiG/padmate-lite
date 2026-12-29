@@ -40,8 +40,6 @@ import {
   knobStepRange,
   legacyTwoStage,
   modeDirections,
-  mouseSmoothingRange,
-  mouseSpeedRange,
   rawStickControls,
   ringControls,
   type StickReading,
@@ -298,10 +296,8 @@ function StickBody({
   // acts like; the first edit saved from here writes it (see emit).
   const shown = shownStickMode(stick.mode);
   const knob = stick.mode === "knob";
-  // The stick moves the pointer: no directions and no ticks.
-  const mouse = stick.mode === "mouse";
   // Only the standard modes send directions, so only they have direction settings.
-  const directional = !knob && !mouse;
+  const directional = !knob;
   const cardId = useId();
   const host = useRef<HTMLElement>(null);
   const params = useParamsMenu(host, menuRequest);
@@ -376,29 +372,23 @@ function StickBody({
   );
 
   const pressedDirection = combinedDirection(reading.directions);
-  // The pointer moves as soon as the stick is out of the dead zone, whatever
-  // the trigger point is (it is for the push and ring controls).
-  const where =
-    mouse && reading.magnitude > 0
-      ? t("移动指针", "Moving pointer")
-      : reading.active
-        ? knob
-          ? `${Math.round(reading.angle ?? 0) % 360}°`
-          : pressedDirection
-            ? directionName(pressedDirection, language)
-            : reading.directions
-                .map((direction) => directionName(direction, language))
-                .join("+")
-        : Math.hypot(x, y) < 0.02
-          ? t("居中", "centered")
-          : reading.inDeadzone
-            ? t("死区内", "in dead zone")
-            : t("未到触发幅度", "below trigger point");
+  const where = reading.active
+    ? knob
+      ? `${Math.round(reading.angle ?? 0) % 360}°`
+      : pressedDirection
+        ? directionName(pressedDirection, language)
+        : reading.directions
+            .map((direction) => directionName(direction, language))
+            .join("+")
+    : Math.hypot(x, y) < 0.02
+      ? t("居中", "centered")
+      : reading.inDeadzone
+        ? t("死区内", "in dead zone")
+        : t("未到触发幅度", "below trigger point");
   const percent = Math.round(reading.magnitude * 100);
 
-  // The pointer mode has none: its settings below say what it does. The two
-  // modes the drawer no longer offers say what the file has, as none of the
-  // choices is selected then.
+  // The two modes the drawer no longer offers say what the file has, as none
+  // of the choices is selected then.
   const modeCaption: Partial<Record<StickMode, string>> = {
     fourWay: t(
       "只按下最接近的一个方向，斜推时也不会同时按下两个方向。",
@@ -467,7 +457,6 @@ function StickBody({
           options={[
             { value: "fourWay", label: t("四方向", "4 directions") },
             { value: "knob", label: t("旋钮", "Knob") },
-            { value: "mouse", label: t("鼠标", "Mouse") },
           ]}
         />
         {modeCaption[shown] && (
@@ -591,48 +580,6 @@ function StickBody({
             );
           })}
         </div>
-      ) : mouse ? (
-        <div className="analog-section">
-          <fieldset
-            className="analog-fieldset analog-fields"
-            disabled={disabled}
-          >
-            <SliderField
-              label={t("速度", "Speed")}
-              value={stick.mouseSpeed}
-              min={mouseSpeedRange.min}
-              max={mouseSpeedRange.max}
-              sliderMax={mouseSpeedRange.slider}
-              step={10}
-              unit="px/s"
-              integer
-              language={language}
-              onCommit={(mouseSpeed, options) =>
-                update({ mouseSpeed }, options)
-              }
-            />
-            <SettingRow label={t("响应曲线", "Response curve")}>
-              <Segmented<NonNullable<ProfileStick["curve"]>>
-                small
-                className="analog-mode"
-                label={t("响应曲线", "Response curve")}
-                value={stick.curve}
-                onChange={(next) => update({ curve: next })}
-                options={curveOptions(language)}
-              />
-            </SettingRow>
-            <SettingField
-              language={language}
-              label={t("平滑", "Smoothing")}
-              value={stick.mouseSmoothingMs}
-              min={mouseSmoothingRange.min}
-              max={mouseSmoothingRange.max}
-              integer
-              unit="ms"
-              onCommit={(mouseSmoothingMs) => update({ mouseSmoothingMs })}
-            />
-          </fieldset>
-        </div>
       ) : (
         <div className="analog-section">
           <div className="analog-section-head">
@@ -715,17 +662,10 @@ function StickBody({
             <SettingField
               language={language}
               label={t("触发幅度", "Trigger point")}
-              hint={
-                mouse
-                  ? t(
-                      "只用于“朝任意方向推动”、轻推和重推；指针一推出死区就开始移动。",
-                      "Only for Push in any direction, Light push and Hard push; the pointer moves as soon as the stick leaves the dead zone.",
-                    )
-                  : t(
-                      "推出死区后，达到此幅度才按下方向。",
-                      "After the dead zone, directions press at this travel.",
-                    )
-              }
+              hint={t(
+                "推出死区后，达到此幅度才按下方向。",
+                "After the dead zone, directions press at this travel.",
+              )}
               value={toPercent(stick.directionThreshold)}
               min={0}
               max={100}
@@ -765,8 +705,7 @@ function StickBody({
                 onCommit={(directionDelayMs) => update({ directionDelayMs })}
               />
             )}
-            {/* A mouse-mode stick has its curve beside the speed above. */}
-            {curve && !mouse && (
+            {curve && (
               <SettingRow label={t("响应曲线", "Response curve")}>
                 <Segmented<NonNullable<ProfileStick["curve"]>>
                   small
@@ -784,7 +723,7 @@ function StickBody({
             <span className="field-label">{t("其他输入", "Other inputs")}</span>
             <BindingRow
               title={t("朝任意方向推动", "Push in any direction")}
-              // A knob and a pointer stick have no directions to fire together with.
+              // A knob has no directions to fire together with.
               hint={
                 directional
                   ? t("和方向同时触发", "Fires together with directions")
@@ -1120,11 +1059,9 @@ function StickVisual({
   const py = center + y * scale * radius;
   const clamp = (value: number) => Math.max(0, Math.min(1, value));
   const half = settings.diagonalWidth / 2;
-  // A knob and a pointer stick have no direction sectors to mark.
+  // A knob has no direction sectors to mark.
   const boundaries =
-    settings.mode === "fourWayDiagonal" ||
-    settings.mode === "knob" ||
-    settings.mode === "mouse"
+    settings.mode === "fourWayDiagonal" || settings.mode === "knob"
       ? []
       : settings.mode === "fourWay"
         ? [45, 135, 225, 315]

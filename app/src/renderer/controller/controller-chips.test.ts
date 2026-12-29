@@ -820,116 +820,6 @@ describe("chips for the rings, the knob and the second stage", () => {
   });
 });
 
-describe("chips for a stick that moves the pointer", () => {
-  const file = (
-    base: Profile["layers"]["base"],
-    analog: Profile["analog"] = { ls: { mode: "mouse" } },
-  ): Profile => ({
-    schemaVersion: 1,
-    name: "pointer",
-    analog,
-    layers: { base },
-  });
-  const key = (keys: string) => ({
-    press: { type: "keys" as const, keys, mode: "tap" as const },
-  });
-
-  it("is named 鼠标 on the callout, and Mouse in English", () => {
-    const result = chips({ profile: file({}) });
-    expect(result.leftstick).toMatchObject({
-      title: "鼠标",
-      detail: [],
-      summary: "",
-      state: "bound",
-      scriptOwned: false,
-    });
-    expect(chips({ profile: file({}), language: "en" }).leftstick.title).toBe(
-      "Mouse",
-    );
-    // The other stick is a stick like any other.
-    expect(result.rightstick.state).toBe("unbound");
-    expect(result.rightstick.title).toBe("未设置");
-  });
-
-  it("follows the stick that has the mode", () => {
-    const right = file({}, { rs: { mode: "mouse" } });
-    const result = chips({ profile: right });
-    expect(result.rightstick.title).toBe("鼠标");
-    expect(result.leftstick.state).toBe("unbound");
-  });
-
-  it("is the same in the shortcut display mode, without keycaps", () => {
-    const result = chips({ profile: file({}), display: "keys" });
-    expect(result.leftstick).toMatchObject({
-      title: "鼠标",
-      detail: [],
-      state: "bound",
-    });
-    expect(result.leftstick.titleKeys).toBeUndefined();
-  });
-
-  it("does not show direction keys or knob ticks the pointer does not send", () => {
-    const result = chips({
-      profile: file({
-        "ls.up": key("Up"),
-        "ls.right": key("Right"),
-        "ls.cw": key("]"),
-        "ls.ccw": key("["),
-      }),
-    });
-    expect(result.leftstick).toMatchObject({ title: "鼠标", detail: [] });
-    // Without the mode, the same keys are the directions.
-    const plain = file({ "ls.up": key("Up"), "ls.right": key("Right") }, {});
-    expect(chips({ profile: plain }).leftstick.title).toBe("↑ →");
-  });
-
-  it("lists the rings after the pointer, and the click on the press cell", () => {
-    const result = chips({
-      profile: file({
-        leftstick: key("Tab"),
-        "ls.inner": key("F2"),
-        "ls.outer": { press: { type: "keys", keys: "Shift", mode: "hold" } },
-      }),
-    });
-    expect(result.leftstick.title).toBe("鼠标");
-    expect(result.leftstick.detail).toEqual([
-      { gesture: "轻推", keys: "F2" },
-      { gesture: "重推", keys: "Shift", hold: true },
-    ]);
-    expect(result["leftstick.press"]).toMatchObject({
-      title: "Tab",
-      state: "bound",
-    });
-  });
-
-  it("leaves the label of the stick binding to the press cell", () => {
-    const result = chips({
-      profile: file({ leftstick: { label: "移动鼠标" } }),
-    });
-    expect(result.leftstick).toMatchObject({
-      title: "鼠标",
-      detail: [],
-      state: "bound",
-    });
-    expect(result["leftstick.press"]).toMatchObject({
-      title: "移动鼠标",
-      state: "unbound",
-    });
-  });
-
-  it("counts a script on the stick and what only the file can edit", () => {
-    expect(
-      chips({
-        profile: file({}),
-        registrations: [registration("ls.active")],
-      }).leftstick.scriptOwned,
-    ).toBe(true);
-    expect(
-      chips({ profile: file({ "ls.outer": { block: true } }) }).leftstick.state,
-    ).toBe("locked");
-  });
-});
-
 describe("chips for the mouse actions", () => {
   const file = (base: Profile["layers"]["base"]): Profile => ({
     schemaVersion: 1,
@@ -1213,7 +1103,7 @@ describe("whether a stick maps anything (a name needs it)", () => {
   ): Profile =>
     ({ schemaVersion: 1, name: "s", analog, layers: { base } }) as Profile;
 
-  it("is so for a direction, a ring or a raw half axis with an action, and for the pointer", () => {
+  it("is so for a direction, a ring or a raw half axis with an action", () => {
     expect(stickMapped(profile({ "ls.up": keys("W") }), "leftstick")).toBe(
       true,
     );
@@ -1223,9 +1113,6 @@ describe("whether a stick maps anything (a name needs it)", () => {
     expect(stickMapped(profile({ "lefty-": keys("F3") }), "leftstick")).toBe(
       true,
     );
-    expect(
-      stickMapped(profile({}, { ls: { mode: "mouse" } }), "leftstick"),
-    ).toBe(true);
     expect(
       stickMapped(
         profile({ "rs.cw": keys("]") }, { rs: { mode: "knob" } }),
@@ -1237,6 +1124,9 @@ describe("whether a stick maps anything (a name needs it)", () => {
   it("is not so for a mode alone, keys the mode does not send, names, or the click", () => {
     expect(
       stickMapped(profile({}, { ls: { mode: "fourWay" } }), "leftstick"),
+    ).toBe(false);
+    expect(
+      stickMapped(profile({}, { ls: { mode: "mouse" } }), "leftstick"),
     ).toBe(false);
     // A knob sends no direction; the other modes no tick.
     expect(

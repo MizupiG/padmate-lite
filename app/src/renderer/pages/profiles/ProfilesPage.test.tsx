@@ -644,15 +644,15 @@ describe("profile cards", () => {
     expect(clip.textContent).toBe("clip.exe 已停用");
   });
 
-  it("dims the icons while switching is off and writes config.enabled", async () => {
+  it("dims the icons while switching is off, and writes config.enabled when it is turned on", async () => {
     const { written, user } = await setup({
       config:
         '{\n  "schemaVersion": 0,\n  "future": {"x": 1},\n  "rules": [{"exe": "krita.exe", "profile": "paint", "device": "any"}]\n}\n',
     });
     const toggle = screen.getByRole("switch", { name: "按软件自动切换配置" });
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
     await user.click(toggle);
-    await waitFor(() => expect(written().enabled).toBe(false));
+    await waitFor(() => expect(written().enabled).toBe(true));
     // Unknown members and the order of existing ones stay.
     expect(Object.keys(written())).toEqual([
       "schemaVersion",
@@ -666,13 +666,13 @@ describe("profile cards", () => {
       device: "any",
     });
     await waitFor(() =>
-      expect(toggle.getAttribute("aria-checked")).toBe("false"),
+      expect(toggle.getAttribute("aria-checked")).toBe("true"),
     );
     expect(
       document
         .querySelector(".page-column-profiles")
         ?.getAttribute("data-switching"),
-    ).toBe("off");
+    ).toBe("on");
   });
 
   it("shows the save state briefly", async () => {
@@ -822,8 +822,8 @@ describe("profile cards", () => {
     await user.click(
       screen.getByRole("switch", { name: "按软件自动切换配置" }),
     );
-    await waitFor(() => expect(written().enabled).toBe(false));
-    expect(written()).toEqual({ ...baseConfig, enabled: false });
+    await waitFor(() => expect(written().enabled).toBe(true));
+    expect(written()).toEqual({ ...baseConfig, enabled: true });
   });
 
   it("marks a broken profile and keeps only the safe actions", async () => {

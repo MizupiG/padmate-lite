@@ -490,7 +490,7 @@ fn read_stick(axes: [f32; 2], a: &AnalogInfo) -> StickReading {
 
 fn directions_for(a: &AnalogInfo, rd: &StickReading, prev: &mut [bool; 8]) -> [bool; 8] {
     let mut want = [false; 8];
-    if !rd.active || a.mode == StickMode::Knob || a.mode == StickMode::Mouse {
+    if !rd.active || a.mode == StickMode::Knob {
         *prev = want;
         return want;
     }

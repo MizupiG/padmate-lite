@@ -102,21 +102,19 @@ const TRIM_TIMER_ID: usize = 2;
 const HUD_TIMER_ID: usize = 3;
 const TRAY_MSG: u32 = WM_APP + 1;
 
-const MODES: [&str; 6] = [
+const MODES: [&str; 5] = [
     "standard",
     "eightWay",
     "fourWay",
     "fourWayDiagonal",
     "knob",
-    "mouse",
 ];
-const MODE_LABELS: [&str; 6] = [
+const MODE_LABELS: [&str; 5] = [
     "standard（标准：任意方向）",
     "eightWay（八向：斜向只走对角）",
     "fourWay（四向：只有正方向）",
     "fourWayDiagonal（四向斜向）",
     "knob（旋钮：全局缩放/旋转）",
-    "mouse（鼠标：摇杆移动鼠标）",
 ];
 
 // Display order used by the native wheel editor (clockwise, starting at up).
@@ -347,7 +345,6 @@ fn mode_index(m: StickMode) -> usize {
         StickMode::FourWay => 2,
         StickMode::FourWayDiagonal => 3,
         StickMode::Knob => 4,
-        StickMode::Mouse => 5,
     }
 }
 
@@ -357,7 +354,6 @@ fn mode_from_index(i: usize) -> StickMode {
         2 => StickMode::FourWay,
         3 => StickMode::FourWayDiagonal,
         4 => StickMode::Knob,
-        5 => StickMode::Mouse,
         _ => StickMode::Standard,
     }
 }
@@ -369,7 +365,6 @@ fn mode_notice(mode: StickMode, label: &str) -> String {
         StickMode::FourWay => "四向模式：只有上下左右正方向",
         StickMode::FourWayDiagonal => "四向斜向模式：只产生斜向",
         StickMode::Knob => "旋钮模式：全局缩放/旋转",
-        StickMode::Mouse => "鼠标模式：移动鼠标",
     };
     format!("{label}：{body}。按住功能键时临时进入轮盘选择（可用斜向），松开即恢复。")
 }

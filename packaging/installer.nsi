@@ -205,8 +205,9 @@ Section "Uninstall"
     DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
     DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
-    ; Only remove application files if our marker is present. User data in
-    ; %APPDATA%\padmate and %LOCALAPPDATA%\padmate is never touched.
+    ; Only remove application files if our marker is present. Padmate lite
+    ; keeps user data (profiles, config.json, state.json, radial.json, ...)
+    ; next to the exe, so the uninstaller leaves those files in place.
     IfFileExists "$INSTDIR\${INSTALL_MARKER}" 0 uninstall_done
     !insertmacro RemovePayload "$INSTDIR"
     RMDir "$INSTDIR"

@@ -15362,15 +15362,6 @@ function stageSegments(profile, control, language, names) {
 function describeStick(profile, control, language, names) {
   const group = control === "leftstick" ? "ls" : "rs";
   const extras = stageSegments(profile, control, language, names);
-  if (profile.analog?.[group]?.mode === "mouse") {
-    const mouse = tx$1(language, "鼠标", "Mouse");
-    return {
-      title: mouse,
-      segment: { text: mouse },
-      keysAsTitle: false,
-      extras
-    };
-  }
   if (profile.analog?.[group]?.mode === "knob") {
     const ticks = [`${group}.cw`, `${group}.ccw`].flatMap(
       (key) => primary(baseBinding(profile, key))

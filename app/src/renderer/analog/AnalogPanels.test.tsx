@@ -270,10 +270,10 @@ describe("stick panel", () => {
     );
   });
 
-  it("offers exactly four directions, knob and mouse, in English too", () => {
+  it("offers exactly four directions and knob, in English too", () => {
     for (const [language, names] of [
-      ["zh-CN", ["四方向", "旋钮", "鼠标"]],
-      ["en", ["4 directions", "Knob", "Mouse"]],
+      ["zh-CN", ["四方向", "旋钮"]],
+      ["en", ["4 directions", "Knob"]],
     ] as const) {
       const { unmount } = render(<Harness language={language} />);
       const mode = screen.getByRole("radiogroup", {
@@ -298,7 +298,7 @@ describe("stick panel", () => {
           .getByRole("radio", { name: "四方向" })
           .getAttribute("aria-checked"),
       ).toBe("true");
-      for (const name of ["旋钮", "鼠标"])
+      for (const name of ["旋钮"])
         expect(
           within(mode)
             .getByRole("radio", { name })
@@ -313,13 +313,11 @@ describe("stick panel", () => {
     }
   });
 
-  it("switches between four directions, knob and mouse", () => {
+  it("switches between four directions and knob", () => {
     render(<Harness initial={{ ...layered, analog: {} }} />);
     const mode = screen.getByRole("radiogroup", { name: "方向模式" });
     fireEvent.click(within(mode).getByRole("radio", { name: "旋钮" }));
     expect(draft().analog?.ls?.mode).toBe("knob");
-    fireEvent.click(within(mode).getByRole("radio", { name: "鼠标" }));
-    expect(draft().analog?.ls?.mode).toBe("mouse");
     fireEvent.click(within(mode).getByRole("radio", { name: "四方向" }));
     expect(draft().analog?.ls?.mode).toBe("fourWay");
     expect(
@@ -336,6 +334,29 @@ describe("stick panel", () => {
     render(<Harness initial={{ ...layered, analog: {} }} />);
     fireEvent.click(screen.getByRole("radio", { name: "四方向" }));
     expect(draft().analog?.ls).toEqual({ mode: "fourWay" });
+  });
+
+  it("opens a retired mouse stick as four directions and replaces the mode on the first edit", () => {
+    render(
+      <Harness
+        initial={{
+          ...layered,
+          analog: { ls: { mode: "mouse", deadzone: 0.3 } },
+        }}
+      />,
+    );
+    const mode = screen.getByRole("radiogroup", { name: "方向模式" });
+    expect(
+      within(mode)
+        .getByRole("radio", { name: "四方向" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(within(mode).queryByRole("radio", { name: "鼠标" })).toBeNull();
+    expect(shownDirections()).toEqual(["up", "right", "down", "left"]);
+    commit(screen.getByRole("spinbutton", { name: "死区" }), {
+      target: { value: "20" },
+    });
+    expect(draft().analog?.ls).toEqual({ mode: "fourWay", deadzone: 0.2 });
   });
 
   it.each([
@@ -361,7 +382,6 @@ describe("stick panel", () => {
       expect(radios.map((radio) => radio.textContent)).toEqual([
         "四方向",
         "旋钮",
-        "鼠标",
       ]);
       for (const radio of radios)
         expect(radio.getAttribute("aria-checked")).toBe("false");
@@ -647,7 +667,7 @@ describe("stick panel", () => {
     expect(draft().analog).toEqual({ axisThreshold: 0.5 });
   });
 
-  it.each(["fourWay", "knob", "mouse", "eightWay", "fourWayDiagonal"] as const)(
+  it.each(["fourWay", "knob", "eightWay", "fourWayDiagonal"] as const)(
     "keeps %s when an edit is saved",
     (mode) => {
       render(
@@ -2239,461 +2259,6 @@ describe("stick panel: knob, rings and curve", () => {
     for (const language of ["zh-CN", "en"] as const) {
       const { container, unmount } = render(
         <Harness initial={knobFile()} language={language} />,
-      );
-      for (const details of container.querySelectorAll("details"))
-        details.open = true;
-      await act(async () => {});
-      const text = container.querySelector(".analog-panel")?.textContent ?? "";
-      expect(text.length).toBeGreaterThan(20);
-      if (language === "en") expect(text).not.toMatch(/layer/i);
-      else expect(text).not.toContain("层");
-      unmount();
-    }
-  });
-});
-
-describe("stick panel: pointer mode", () => {
-  const mouseFile = (
-    stick: "ls" | "rs" = "ls",
-    settings: Record<string, unknown> = {},
-  ): Profile => ({
-    // A copy, since some tests add keys to it.
-    ...structuredClone(layered),
-    analog: { [stick]: { mode: "mouse", ...settings } },
-  });
-  const modeRadio = (name: string) =>
-    within(screen.getByRole("radiogroup", { name: "方向模式" })).getByRole(
-      "radio",
-      { name },
-    );
-  const speed = () =>
-    screen.getByRole("spinbutton", { name: "速度" }) as HTMLInputElement;
-  const speedSlider = () =>
-    screen.getByRole("slider", { name: "速度" }) as HTMLInputElement;
-  const smoothing = () =>
-    screen.getByRole("spinbutton", { name: "平滑" }) as HTMLInputElement;
-  const curveGroup = () => screen.getByRole("radiogroup", { name: "响应曲线" });
-  const openAdvanced = () => {
-    const advanced = screen.getByTestId("stick-advanced") as HTMLDetailsElement;
-    advanced.open = true;
-    return advanced;
-  };
-  const row = (control: string) => {
-    const found = document.querySelector<HTMLButtonElement>(
-      `.analog-row[data-control="${control}"]`,
-    );
-    if (!found) throw new Error(`no ${control} row`);
-    return found;
-  };
-
-  it("is a direction mode of its own, with the speed, curve and smoothing at their defaults", () => {
-    render(<Harness initial={{ ...layered, analog: {} }} />);
-    expect(modeRadio("鼠标").getAttribute("aria-checked")).toBe("false");
-    expect(screen.queryByRole("spinbutton", { name: "速度" })).toBeNull();
-    fireEvent.click(modeRadio("鼠标"));
-    expect(draft().analog?.ls).toEqual({ mode: "mouse" });
-    expect(modeRadio("鼠标").getAttribute("aria-checked")).toBe("true");
-    expect(speed().value).toBe("1200");
-    expect(speedSlider().value).toBe("1200");
-    expect(smoothing().value).toBe("0");
-    expect(
-      within(curveGroup())
-        .getByRole("radio", { name: "线性" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    // The mode says nothing more than its name and its settings.
-    expect(document.querySelector(".analog-mode + .analog-caption")).toBeNull();
-    expectOthersKept(draft());
-    // The other modes are one click away.
-    fireEvent.click(modeRadio("四方向"));
-    expect(draft().analog?.ls).toEqual({ mode: "fourWay" });
-    expect(screen.queryByRole("spinbutton", { name: "速度" })).toBeNull();
-  });
-
-  it("replaces the directions and the knob step with the pointer settings", () => {
-    render(<Harness initial={mouseFile()} />);
-    expect(document.querySelector(".analog-grid")).toBeNull();
-    expect(shownDirections()).toEqual([]);
-    for (const name of ["方向键", "WASD"])
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByRole("spinbutton", { name: "每格角度" })).toBeNull();
-    expect(
-      document.querySelector('.analog-row[data-control="ls.cw"]'),
-    ).toBeNull();
-    // The click is not here: it is the press cell's, whatever the mode.
-    expect(screen.queryByRole("button", { name: /按下摇杆/ })).toBeNull();
-  });
-
-  it("sets the speed in px/s from the field, from 50 to 10000", () => {
-    render(<Harness initial={mouseFile()} />);
-    commit(speed(), { target: { value: "2400" } });
-    expect(draft().analog?.ls).toEqual({ mode: "mouse", mouseSpeed: 2400 });
-    commit(speed(), { target: { value: "50" } });
-    expect(draft().analog?.ls?.mouseSpeed).toBe(50);
-    commit(speed(), { target: { value: "10000" } });
-    expect(draft().analog?.ls?.mouseSpeed).toBe(10000);
-    expect(speed().value).toBe("10000");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expectOthersKept(draft());
-  });
-
-  it("refuses a speed outside 50 to 10000 or that is not whole", () => {
-    render(<Harness initial={mouseFile()} />);
-    for (const text of ["49", "10001", "1200.5", "abc", ""]) {
-      commit(speed(), { target: { value: text } });
-      expect(speed().getAttribute("aria-invalid"), text).toBe("true");
-      expect(screen.getByRole("alert").textContent, text).toBe(
-        "请输入 50–10000 的整数",
-      );
-      expect(draft().analog?.ls?.mouseSpeed, text).toBeUndefined();
-    }
-  });
-
-  it("moves the speed with a slider that stops at 4000 while the field reaches 10000", () => {
-    render(<Harness initial={mouseFile()} />);
-    const slider = speedSlider();
-    expect(slider.min).toBe("50");
-    expect(slider.max).toBe("4000");
-    expect(slider.step).toBe("10");
-    expect(speed().min).toBe("50");
-    expect(speed().max).toBe("10000");
-    expect(screen.getByText("px/s")).toBeDefined();
-    fireEvent.change(slider, { target: { value: "2000" } });
-    expect(draft().analog?.ls).toEqual({ mode: "mouse", mouseSpeed: 2000 });
-    expect(speed().value).toBe("2000");
-    // A speed beyond the slider keeps it at its end.
-    commit(speed(), { target: { value: "6000" } });
-    expect(draft().analog?.ls?.mouseSpeed).toBe(6000);
-    expect(speedSlider().value).toBe("4000");
-    expect(speed().value).toBe("6000");
-  });
-
-  it("shows the response curve of the pointer at once, and sets it for this stick only", () => {
-    render(<Harness initial={mouseFile()} />);
-    // No repeat follows the push depth, and the curve is there all the same.
-    const group = curveGroup();
-    for (const name of ["线性", "二次", "三次"])
-      expect(within(group).getByRole("radio", { name })).toBeDefined();
-    fireEvent.click(within(group).getByRole("radio", { name: "二次" }));
-    expect(draft().analog?.ls).toEqual({ mode: "mouse", curve: "quadratic" });
-    fireEvent.click(within(group).getByRole("radio", { name: "三次" }));
-    expect(draft().analog?.ls?.curve).toBe("cubic");
-    expect(draft().analog?.rs).toBeUndefined();
-  });
-
-  it("has the curve once, even when a repeat follows the push depth", () => {
-    const file = mouseFile();
-    file.layers.base["ls.active"] = {
-      press: {
-        type: "keys",
-        keys: "Ctrl+=",
-        mode: "tap",
-        repeat: { rateHz: 20, minRateHz: 3 },
-      },
-    };
-    render(<Harness initial={file} />);
-    openAdvanced();
-    expect(
-      screen.getAllByRole("radiogroup", { name: "响应曲线" }),
-    ).toHaveLength(1);
-  });
-
-  it("sets the smoothing in ms, from 0 to 500", () => {
-    render(<Harness initial={mouseFile()} />);
-    expect(smoothing().value).toBe("0");
-    expect(smoothing().closest(".analog-setting")?.textContent).toContain("ms");
-    commit(smoothing(), { target: { value: "120" } });
-    expect(draft().analog?.ls).toEqual({
-      mode: "mouse",
-      mouseSmoothingMs: 120,
-    });
-    commit(smoothing(), { target: { value: "500" } });
-    expect(draft().analog?.ls?.mouseSmoothingMs).toBe(500);
-    // An explicit zero is kept.
-    commit(smoothing(), { target: { value: "0" } });
-    expect(draft().analog?.ls?.mouseSmoothingMs).toBe(0);
-  });
-
-  it("refuses a smoothing outside 0 to 500 or that is not whole", () => {
-    render(<Harness initial={mouseFile()} />);
-    for (const text of ["-1", "501", "2.5", "abc"]) {
-      commit(smoothing(), { target: { value: text } });
-      expect(smoothing().getAttribute("aria-invalid"), text).toBe("true");
-      expect(screen.getByRole("alert").textContent, text).toBe(
-        "请输入 0–500 的整数",
-      );
-      expect(draft().analog?.ls?.mouseSmoothingMs, text).toBeUndefined();
-    }
-  });
-
-  it("shows the settings that are stored", () => {
-    render(
-      <Harness
-        initial={mouseFile("ls", {
-          mouseSpeed: 800,
-          mouseSmoothingMs: 60,
-          curve: "cubic",
-        })}
-      />,
-    );
-    expect(speed().value).toBe("800");
-    expect(speedSlider().value).toBe("800");
-    expect(smoothing().value).toBe("60");
-    expect(
-      within(curveGroup())
-        .getByRole("radio", { name: "三次" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-  });
-
-  it("follows the right stick's own settings", () => {
-    render(
-      <Harness
-        initial={{
-          ...layered,
-          analog: {
-            ls: { mouseSpeed: 500 },
-            rs: { mode: "mouse", mouseSpeed: 3000 },
-          },
-        }}
-        control="rightstick"
-      />,
-    );
-    expect(speed().value).toBe("3000");
-    commit(speed(), { target: { value: "900" } });
-    expect(draft().analog?.rs).toEqual({ mode: "mouse", mouseSpeed: 900 });
-    expect(draft().analog?.ls).toEqual({ mouseSpeed: 500 });
-  });
-
-  it("hides the settings that are only for directions, and keeps the trigger point, rings and raw axes", () => {
-    render(<Harness initial={mouseFile()} />);
-    const advanced = openAdvanced();
-    for (const name of ["角度滞回", "方向切换延迟"])
-      expect(
-        within(advanced).queryByRole("spinbutton", { name }),
-        name,
-      ).toBeNull();
-    // The trigger point stays for the push and ring controls; the pointer
-    // does not wait for it.
-    expect(
-      within(advanced).getByRole("spinbutton", { name: "触发幅度" }),
-    ).toBeDefined();
-    expect(
-      within(advanced).getByText(
-        "只用于“朝任意方向推动”、轻推和重推；指针一推出死区就开始移动。",
-      ),
-    ).toBeDefined();
-    expect(within(advanced).queryByText(/才按下方向/)).toBeNull();
-    // The push can still be bound, without a direction to fire with.
-    expect(row("ls.active").textContent).not.toContain("和方向同时触发");
-    expect(row("ls.inner")).toBeDefined();
-    expect(row("ls.outer")).toBeDefined();
-    expect(row("lefty-")).toBeDefined();
-    expect(
-      within(advanced).getByRole("spinbutton", { name: "重推的位置" }),
-    ).toBeDefined();
-  });
-
-  it("keeps the direction settings of the other modes", () => {
-    render(<Harness initial={{ ...layered, analog: {} }} />);
-    const advanced = openAdvanced();
-    for (const name of ["角度滞回", "方向切换延迟"])
-      expect(
-        within(advanced).getByRole("spinbutton", { name }),
-        name,
-      ).toBeDefined();
-    expect(row("ls.active").textContent).toContain("和方向同时触发");
-    expect(
-      within(advanced).getByText("推出死区后，达到此幅度才按下方向。"),
-    ).toBeDefined();
-  });
-
-  it("writes the keys of a push of the pointer stick", () => {
-    render(<Harness initial={mouseFile()} />);
-    openAdvanced();
-    fireEvent.click(row("ls.outer"));
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "重推" })).getByRole("button", {
-        name: "stub: send F20",
-      }),
-    );
-    expect(draft().layers.base["ls.outer"]?.press).toEqual({
-      type: "keys",
-      keys: "F20",
-    });
-    expect(draft().analog?.ls).toEqual({ mode: "mouse" });
-  });
-
-  it("does not talk about the direction and knob keys the pointer does not send", () => {
-    const file = mouseFile();
-    file.layers.base["ls.up"] = { press: { type: "keys", keys: "Up" } };
-    file.layers.base["ls.cw"] = { press: { type: "keys", keys: "]" } };
-    render(<Harness initial={file} />);
-    expect(screen.queryByText(/也设置了按键/)).toBeNull();
-    expect(screen.queryByText(/旋钮的按键也设置了/)).toBeNull();
-  });
-
-  it("closes a direction card that the pointer mode does not send", () => {
-    render(<Harness initial={{ ...layered, analog: {} }} />);
-    fireEvent.click(cell("right"));
-    expect(screen.getByRole("region", { name: "→ 向右推" })).toBeDefined();
-    fireEvent.click(modeRadio("鼠标"));
-    expect(screen.queryByRole("region", { name: "→ 向右推" })).toBeNull();
-    // The keys stay in the file.
-    expect(draft().layers.base["ls.right"]).toEqual(
-      layered.layers.base["ls.right"],
-    );
-  });
-
-  it("reads the push as moving the pointer, with no direction or sector", () => {
-    render(
-      <Harness
-        initial={mouseFile()}
-        input={{ buttons: {}, axes: { leftx: axis(0.71), lefty: 0 } }}
-      />,
-    );
-    expect(screen.getByTestId("stick-readout").textContent).toBe(
-      "当前 70% · 移动指针",
-    );
-    const visual = document.querySelector(".analog-visual") as SVGElement;
-    expect(visual.dataset.active).toBe("true");
-    expect(visual.querySelector(".analog-v-sector")).toBeNull();
-    expect(visual.querySelector(".analog-v-tick")).toBeNull();
-    expect(visual.getAttribute("aria-label")).toBe(
-      "摇杆实时位置：移动指针，70%",
-    );
-    cleanup();
-    // Just outside the dead zone, far under the trigger point (30% of the
-    // travel): the pointer moves already, and no push control is pressed.
-    render(
-      <Harness
-        initial={mouseFile()}
-        input={{ buttons: {}, axes: { leftx: axis(0.2), lefty: 0 } }}
-      />,
-    );
-    expect(screen.getByTestId("stick-readout").textContent).toContain(
-      "移动指针",
-    );
-    expect(
-      (document.querySelector(".analog-visual") as SVGElement).dataset.active,
-    ).toBe("false");
-    cleanup();
-    // Inside the dead zone nothing moves.
-    render(
-      <Harness
-        initial={mouseFile()}
-        input={{ buttons: {}, axes: { leftx: axis(0.1), lefty: 0 } }}
-      />,
-    );
-    expect(screen.getByTestId("stick-readout").textContent).toContain("死区内");
-  });
-
-  it("copies the pointer settings with the other parameters", () => {
-    const file = mouseFile("ls", { mouseSpeed: 700, mouseSmoothingMs: 40 });
-    const { rerender } = render(<Harness initial={file} />);
-    fireEvent.click(screen.getByTestId("analog-params"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "复制参数" }));
-    rerender(<Harness initial={file} control="rightstick" />);
-    fireEvent.click(screen.getByTestId("analog-params"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "粘贴参数…" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "粘贴参数？" })).getByRole(
-        "button",
-        { name: "粘贴" },
-      ),
-    );
-    expect(draft().analog?.rs).toEqual({
-      mode: "mouse",
-      mouseSpeed: 700,
-      mouseSmoothingMs: 40,
-    });
-    expect(speed().value).toBe("700");
-  });
-
-  it("keeps each stick's name when parameters are copied, pasted or reset (ADR-0013)", () => {
-    const file = mouseFile("ls", { mouseSpeed: 700, label: "移动画布" });
-    file.analog = { ...file.analog, rs: { label: "缩放", mode: "knob" } };
-    const { rerender } = render(<Harness initial={file} />);
-    fireEvent.click(screen.getByTestId("analog-params"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "复制参数" }));
-    rerender(<Harness initial={file} control="rightstick" />);
-    fireEvent.click(screen.getByTestId("analog-params"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "粘贴参数…" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "粘贴参数？" })).getByRole(
-        "button",
-        { name: "粘贴" },
-      ),
-    );
-    // The left stick's parameters, the right stick's own name.
-    expect(draft().analog?.rs).toEqual({
-      mode: "mouse",
-      mouseSpeed: 700,
-      label: "缩放",
-    });
-    fireEvent.click(screen.getByTestId("analog-params"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "恢复默认参数…" }));
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(
-      within(dialog).getAllByRole("button").at(-1) as HTMLButtonElement,
-    );
-    expect(draft().analog?.rs?.label).toBe("缩放");
-  });
-
-  it("reads a read-only pointer stick but does not edit it", () => {
-    render(<Harness initial={mouseFile()} disabled />);
-    const isDisabled = (element: HTMLElement) => element.matches(":disabled");
-    expect(isDisabled(speed())).toBe(true);
-    expect(isDisabled(speedSlider())).toBe(true);
-    expect(isDisabled(smoothing())).toBe(true);
-    for (const name of ["线性", "二次", "三次"])
-      expect(
-        isDisabled(within(curveGroup()).getByRole("radio", { name })),
-      ).toBe(true);
-    expect(isDisabled(modeRadio("鼠标"))).toBe(true);
-    expect(draft()).toEqual(mouseFile());
-  });
-
-  it("speaks English", () => {
-    render(<Harness initial={mouseFile()} language="en" />);
-    const mode = within(
-      screen.getByRole("radiogroup", { name: "Direction mode" }),
-    ).getByRole("radio", { name: "Mouse" });
-    expect(mode.getAttribute("aria-checked")).toBe("true");
-    commit(screen.getByRole("spinbutton", { name: "Speed" }), {
-      target: { value: "20" },
-    });
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Enter a whole number from 50 to 10000",
-    );
-    commit(screen.getByRole("spinbutton", { name: "Smoothing" }), {
-      target: { value: "900" },
-    });
-    expect(
-      screen.getAllByRole("alert").map((element) => element.textContent),
-    ).toContain("Enter a whole number from 0 to 500");
-    const curve = screen.getByRole("radiogroup", { name: "Response curve" });
-    for (const name of ["Linear", "Quadratic", "Cubic"])
-      expect(within(curve).getByRole("radio", { name })).toBeDefined();
-  });
-
-  it("names a stored pointer setting that is out of range", () => {
-    render(
-      <Harness
-        initial={mouseFile("ls", { mouseSpeed: 20, mouseSmoothingMs: 600 })}
-      />,
-    );
-    expect(
-      [...document.querySelectorAll(".analog-errors p")].map(
-        (element) => element.textContent,
-      ),
-    ).toEqual(["“速度”的值超出范围。", "“平滑”的值超出范围。"]);
-  });
-
-  it("never mentions key groups or layers in the pointer panel", async () => {
-    for (const language of ["zh-CN", "en"] as const) {
-      const { container, unmount } = render(
-        <Harness initial={mouseFile()} language={language} />,
       );
       for (const details of container.querySelectorAll("details"))
         details.open = true;

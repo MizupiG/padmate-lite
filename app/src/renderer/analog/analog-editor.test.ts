@@ -6,6 +6,7 @@ import {
   combinedDirection,
   directionControls,
   fromPercent,
+  modeDirections,
   rawStickControls,
   setAnalogSettings,
   setAxisThreshold,
@@ -228,12 +229,12 @@ describe("live stick reading", () => {
 });
 
 describe("the modes the stick drawer offers", () => {
-  it("shows an omitted or standard mode as four directions, the others as they are", () => {
+  it("shows an omitted, standard or retired mouse mode as four directions, the others as they are", () => {
     expect(shownStickMode(undefined)).toBe("fourWay");
     expect(shownStickMode("standard")).toBe("fourWay");
     expect(shownStickMode("fourWay")).toBe("fourWay");
     expect(shownStickMode("knob")).toBe("knob");
-    expect(shownStickMode("mouse")).toBe("mouse");
+    expect(shownStickMode("mouse")).toBe("fourWay");
     // The removed modes stay what they are: the drawer selects none of them.
     expect(shownStickMode("eightWay")).toBe("eightWay");
     expect(shownStickMode("fourWayDiagonal")).toBe("fourWayDiagonal");
@@ -256,6 +257,10 @@ describe("the modes the stick drawer offers", () => {
         "ls",
       ).analog?.ls,
     ).toEqual({ mode: "fourWay", mouseSpeed: 90 });
+    expect(
+      settleStickMode(setAnalogSettings(source, "ls", { mode: "mouse" }), "ls")
+        .analog?.ls,
+    ).toEqual({ mode: "fourWay" });
     expect(settled.layers).toEqual(source.layers);
     expect(settled.script).toEqual(source.script);
     // The other stick is not this stick's.
@@ -265,7 +270,7 @@ describe("the modes the stick drawer offers", () => {
     ).toEqual({ deadzone: 0.2 });
   });
 
-  it.each(["fourWay", "knob", "mouse", "eightWay", "fourWayDiagonal"] as const)(
+  it.each(["fourWay", "knob", "eightWay", "fourWayDiagonal"] as const)(
     "keeps %s as it is",
     (mode) => {
       const source = setAnalogSettings(profile(), "ls", {
@@ -275,6 +280,13 @@ describe("the modes the stick drawer offers", () => {
       expect(settleStickMode(source, "ls")).toBe(source);
     },
   );
+
+  it("reads the retired mouse mode as four-way directions", () => {
+    expect(modeDirections("mouse")).toEqual(["up", "right", "down", "left"]);
+    const reading = stickReading(0, -1, { mode: "mouse" });
+    expect(reading.directions).toEqual(["up"]);
+    expect(reading.sector).toEqual({ from: -45, to: 45 });
+  });
 
   it("makes the arrow and WASD presets four directions", () => {
     expect(presetMode("ls")).toBe("fourWay");

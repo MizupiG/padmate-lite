@@ -187,8 +187,9 @@ describe("config.json documents", () => {
   });
 
   it("reads the switch with its default", () => {
-    expect(switchingEnabled(null)).toBe(true);
-    expect(switchingEnabled(config({}))).toBe(true);
+    expect(switchingEnabled(null)).toBe(false);
+    expect(switchingEnabled(config({}))).toBe(false);
+    expect(switchingEnabled(config({ enabled: true }))).toBe(true);
     expect(switchingEnabled(config({ enabled: false }))).toBe(false);
   });
 
@@ -534,8 +535,9 @@ describe("binding apps", () => {
 
 describe("switching settings", () => {
   it("writes enabled only when it changes", () => {
-    expect(setSwitching(config({}), true)).toBeNull();
-    expect(setSwitching(config({}), false)).toEqual(config({ enabled: false }));
+    expect(setSwitching(config({}), true)).toEqual(config({ enabled: true }));
+    expect(setSwitching(config({}), false)).toBeNull();
+    expect(setSwitching(config({ enabled: false }), false)).toBeNull();
     expect(setSwitching(config({ enabled: false }), true)?.enabled).toBe(true);
   });
 

@@ -98,6 +98,12 @@ if (-not (Test-Path -LiteralPath $makensis)) {
 }
 $nsi = Join-Path $ws 'packaging\installer.nsi'
 if ($makensis -and (Test-Path -LiteralPath $nsi)) {
+    # NSIS needs UTF-8 with BOM for the Chinese strings in installer.nsi.
+    $nsiBytes = [IO.File]::ReadAllBytes($nsi)
+    if ($nsiBytes.Length -lt 3 -or $nsiBytes[0] -ne 0xEF -or $nsiBytes[1] -ne 0xBB -or $nsiBytes[2] -ne 0xBF) {
+        $nsiText = [IO.File]::ReadAllText($nsi)
+        [IO.File]::WriteAllText($nsi, $nsiText, (New-Object System.Text.UTF8Encoding($true)))
+    }
     Push-Location $ws
     & $makensis 'packaging\installer.nsi'
     $nsisCode = $LASTEXITCODE

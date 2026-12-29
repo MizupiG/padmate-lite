@@ -242,9 +242,9 @@ export function changeConfigText(
     : null;
 }
 
-/** config.enabled: switch profiles by the foreground app (default on). */
+/** config.enabled: switch profiles by the foreground app (default off). */
 export function switchingEnabled(config: Config | null): boolean {
-  return config?.enabled !== false;
+  return config?.enabled === true;
 }
 
 function rulesOf(config: Config): ConfigRule[] {
@@ -456,7 +456,7 @@ export function setRuleEnabled(
 
 /** config.enabled: switch profiles by the foreground app. */
 export function setSwitching(config: Config, enabled: boolean): Config | null {
-  return (config.enabled !== false) === enabled ? null : { ...config, enabled };
+  return (config.enabled === true) === enabled ? null : { ...config, enabled };
 }
 
 /** Before deleting profile id: its rules go. */

@@ -339,17 +339,6 @@ function describeStick(
   const group = control === "leftstick" ? "ls" : "rs";
   // The click is the press cell's (its own chip): this is the movement only.
   const extras = stageSegments(profile, control, language, names);
-  // A stick that moves the pointer sends no key: the chip says so,
-  // and direction keys or ticks left in the file are not its summary.
-  if (profile.analog?.[group]?.mode === "mouse") {
-    const mouse = tx(language, "鼠标", "Mouse");
-    return {
-      title: mouse,
-      segment: { text: mouse },
-      keysAsTitle: false,
-      extras,
-    };
-  }
   // A knob sends its two ticks and no direction: its keys are the
   // summary, and direction keys left in the file are not.
   if (profile.analog?.[group]?.mode === "knob") {
