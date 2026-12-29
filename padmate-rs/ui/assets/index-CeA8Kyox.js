@@ -53791,6 +53791,7 @@ const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
 const DEFAULT_RADIAL = {
   enabled: true,
+  material: "light",
   x: 0.5,
   y: 0.5,
   rotation: 0,
@@ -53803,6 +53804,7 @@ const normaliseRadial = (value) => {
   const clampSize = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number)) : RADIAL_SIZE_DEFAULT;
   return {
     enabled: value.enabled !== false,
+    material: value.material === "dark" ? "dark" : "light",
     x: clamp2(value.x),
     y: clamp2(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
@@ -54333,6 +54335,36 @@ function WheelWorkspace({
                 "拖动小轮盘，或用滑块设置它在主显示器工作区内的位置：0% 贴左/上，100% 贴右/下。位置会按屏幕工作区与缩放自动调整，始终留在可见范围内。旁边的“大小”滑块可在 60%～150% 之间调整轮盘：默认 70%，调小后占用的屏幕更少。",
                 "Drag the mini wheel, or use the sliders, to choose its position in the primary work area: 0% is flush left/top and 100% flush right/bottom. It adapts to the work area and scaling so it always stays on screen. The Size slider next to them scales the menu from 60% to 150%; the default is 85% and a smaller menu covers less of the screen."
               ) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "轮盘材质", "Menu material") }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-segment wheel-material-segment", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-pressed": radial.material === "light",
+                      className: radial.material === "light" ? "is-on" : void 0,
+                      onClick: () => updateRadial({ material: "light" }),
+                      children: tx$5(language, "浅色磨砂", "Light frosted")
+                    }
+                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-pressed": radial.material === "dark",
+                      className: radial.material === "dark" ? "is-on" : void 0,
+                      onClick: () => updateRadial({ material: "dark" }),
+                      children: tx$5(language, "烟熏磨砂", "Smoky frosted")
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
+                  language,
+                  "浅色磨砂是乳白玻璃配深色文字，烟熏磨砂延续深色界面配白色文字；两种材质都没有外圈阴影，切换后立即生效。",
+                  "Light frosted is milky glass with dark text; smoky frosted keeps the dark interface with white text. Both are shadowless and switch immediately."
+                ) })
+              ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "手柄旋转", "Controller rotation") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-segment", children: [0, 90, 180, 270].map((degrees) => /* @__PURE__ */ jsxRuntimeExports.jsxs(

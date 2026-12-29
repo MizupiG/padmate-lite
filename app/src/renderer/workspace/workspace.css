@@ -383,8 +383,8 @@
   background: rgba(255, 255, 255, 0.06);
 }
 .wheel-segment button.is-on {
-  background: #72e8c8;
-  color: #06241c;
+  background: linear-gradient(135deg, var(--brand-blue), var(--brand-violet));
+  color: #fff;
   font-weight: 600;
 }
 .wheel-setting-note {
@@ -416,7 +416,7 @@
   background:
     radial-gradient(
       circle at 22% 20%,
-      rgba(114, 232, 200, 0.14),
+      var(--brand-soft),
       transparent 42%
     ),
     linear-gradient(140deg, #1b2731 0%, #0e141b 58%, #131c25 100%);
@@ -472,17 +472,17 @@
   width: 62px;
   height: 68px;
   padding: 0;
-  border: 1px solid rgba(114, 232, 200, 0.75);
+  border: 1px solid var(--brand-blue);
   border-radius: 12px;
   background: linear-gradient(
     150deg,
-    rgba(24, 38, 42, 0.93),
-    rgba(12, 18, 24, 0.93)
+    rgba(20, 27, 48, 0.93),
+    rgba(12, 16, 27, 0.94)
   );
   box-shadow:
     0 6px 18px rgba(0, 0, 0, 0.45),
     inset 0 1px rgba(255, 255, 255, 0.08);
-  color: #effaf5;
+  color: #eff3ff;
   font: inherit;
   cursor: grab;
   touch-action: none;
@@ -491,15 +491,15 @@
   cursor: grabbing;
 }
 .wheel-position-handle:focus-visible {
-  outline: 2px solid #72e8c8;
+  outline: 2px solid var(--brand-light);
   outline-offset: 2px;
 }
 .wheel-position-handle-ring {
   width: 26px;
   height: 26px;
   box-sizing: border-box;
-  border: 6px solid rgba(114, 232, 200, 0.72);
-  border-right-color: rgba(114, 232, 200, 0.2);
+  border: 6px solid var(--brand-blue);
+  border-right-color: rgba(124, 77, 255, 0.35);
   border-radius: 50%;
   transform: rotate(-25deg);
 }
@@ -527,7 +527,7 @@
 .wheel-position-slider input {
   flex: 1;
   min-width: 0;
-  accent-color: #72e8c8;
+  accent-color: var(--brand-mid);
 }
 .wheel-position-slider output {
   min-width: 34px;
@@ -557,7 +557,7 @@
   cursor: pointer;
 }
 .wheel-check input {
-  accent-color: #72e8c8;
+  accent-color: var(--brand-mid);
 }
 .wheel-empty {
   color: var(--text-3);
@@ -610,7 +610,7 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: #72e8c8;
+  color: var(--brand-light);
   font: inherit;
   cursor: pointer;
 }

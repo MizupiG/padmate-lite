@@ -48,6 +48,8 @@ const dirName = (dir: WheelDir, language: Language) => {
 type RadialConfig = {
   /** Whether holding the function key opens the radial menu. */
   enabled: boolean;
+  /** Frosted-glass material: light inky glass or a smoky dark glass. */
+  material: "light" | "dark";
   /** Left edge of the menu as a fraction of the work area's free travel. */
   x: number;
   /** Top edge of the menu as a fraction of the work area's free travel. */
@@ -63,6 +65,7 @@ const RADIAL_SIZE_DEFAULT = 0.7;
 
 const DEFAULT_RADIAL: RadialConfig = {
   enabled: true,
+  material: "light",
   x: 0.5,
   y: 0.5,
   rotation: 0,
@@ -91,6 +94,7 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
       : RADIAL_SIZE_DEFAULT;
   return {
     enabled: value.enabled !== false,
+    material: value.material === "dark" ? "dark" : "light",
     x: clamp(value.x),
     y: clamp(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
@@ -683,6 +687,36 @@ export function WheelWorkspace({
             "Drag the mini wheel, or use the sliders, to choose its position in the primary work area: 0% is flush left/top and 100% flush right/bottom. It adapts to the work area and scaling so it always stays on screen. The Size slider next to them scales the menu from 60% to 150%; the default is 85% and a smaller menu covers less of the screen.",
           )}
         </p>
+        <div className="wheel-setting-row">
+          <span className="wheel-setting-label">
+            {tx(language, "轮盘材质", "Menu material")}
+          </span>
+          <div className="wheel-segment wheel-material-segment">
+            <button
+              type="button"
+              aria-pressed={radial.material === "light"}
+              className={radial.material === "light" ? "is-on" : undefined}
+              onClick={() => updateRadial({ material: "light" })}
+            >
+              {tx(language, "浅色磨砂", "Light frosted")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={radial.material === "dark"}
+              className={radial.material === "dark" ? "is-on" : undefined}
+              onClick={() => updateRadial({ material: "dark" })}
+            >
+              {tx(language, "烟熏磨砂", "Smoky frosted")}
+            </button>
+          </div>
+          <p className="wheel-setting-note">
+            {tx(
+              language,
+              "浅色磨砂是乳白玻璃配深色文字，烟熏磨砂延续深色界面配白色文字；两种材质都没有外圈阴影，切换后立即生效。",
+              "Light frosted is milky glass with dark text; smoky frosted keeps the dark interface with white text. Both are shadowless and switch immediately.",
+            )}
+          </p>
+        </div>
         <div className="wheel-setting-row">
           <span className="wheel-setting-label">
             {tx(language, "手柄旋转", "Controller rotation")}

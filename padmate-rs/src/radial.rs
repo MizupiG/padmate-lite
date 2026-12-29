@@ -5,14 +5,15 @@
 //! outside the WebView: the main window may be hidden to the tray while a
 //! controller shortcut is held, and the HUD must still appear.
 //!
-//! The visual language follows the "C · 双圆角磨砂" mockup: one glass tile per
-//! visible stick, dark translucent glass over a blurred snapshot of the desktop
-//! behind it, and mint highlights. The snapshot gives the transient overlay a
-//! real frosted-glass feel without asking DWM for acrylic (which is fragile
-//! with per-pixel layered windows).
+//! Each visible stick gets one frosted-glass tile over a blurred snapshot of
+//! the desktop behind it, with mint highlights. The material can be switched
+//! between light frosted glass and smoky frosted glass. There is intentionally
+//! no outer drop shadow. The snapshot gives the transient overlay a real
+//! frosted-glass feel without asking DWM for acrylic (which is fragile with
+//! per-pixel layered windows).
 
 use crate::engine::{WheelHud, WheelStickHud};
-use crate::profile::{self, RadialConfig};
+use crate::profile::{self, RadialConfig, RadialMaterial};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
@@ -53,16 +54,18 @@ const HUB_R: f32 = 27.0;
 const LABEL_R: f32 = 52.0;
 const HUD_CLASS: &str = "PadmateLiteRadialHud";
 const PIXEL_FORMAT_PARGB: i32 = 0x000E200B;
-// Per-pixel alpha used by the frosted glass. The blurred desktop is kept at
-// 25% and the tint gradient adds 34-52%, so the tile stays see-through.
-const BACKDROP_ALPHA: u32 = 0x40;
+// Two box-blur passes at this logical radius approximate the Gaussian blur in
+// the effect mockups. The tile itself is opaque after blurring: the perceived
+// see-through effect comes from the blurred snapshot, not from compositing
+// the live desktop beneath the HUD.
+const BLUR_RADIUS_LOGICAL: f32 = 19.0;
 
-// "C · 双圆角磨砂" active wedge and its saturated ink.
-const ACTIVE_STOPS: [u32; 2] = [0xFFD4FFE9, 0xFF40D59B];
-const ACTIVE_INK: u32 = 0xFF042017;
+// Active wedge picks up the padmate lite icon gradient (blue → violet) and
+// white lettering, matching the blue-violet app icon.
+const ACTIVE_STOPS: [u32; 2] = [0xFF2F7BFF, 0xFF7C4DFF];
+const ACTIVE_INK: u32 = 0xFFFFFFFF;
 
 struct Palette {
-    card_stops: [u32; 3],
     card_border: u32,
     tile_label: u32,
     label: u32,
@@ -74,6 +77,31 @@ struct Palette {
     hub_text: u32,
     active_border: u32,
     top_highlight: u32,
+    halo: [(f32, u32); 2],
+}
+
+struct GlassSpec {
+    tint: [f32; 3],
+    gradient: [f32; 3],
+    sheen: f32,
+    grain: f32,
+}
+
+fn glass_spec(material: RadialMaterial) -> GlassSpec {
+    match material {
+        RadialMaterial::Light => GlassSpec {
+            tint: [245.0, 251.0, 255.0],
+            gradient: [0.62, 0.50, 0.56],
+            sheen: 0.10,
+            grain: 1.8,
+        },
+        RadialMaterial::Dark => GlassSpec {
+            tint: [10.0, 20.0, 33.0],
+            gradient: [0.44, 0.32, 0.42],
+            sheen: 0.06,
+            grain: 1.5,
+        },
+    }
 }
 
 // Sector centers in GDI+ degrees (0 = right, 90 = down, 270 = up). The index
@@ -257,7 +285,8 @@ impl RadialHud {
                 self.backdrop = None;
                 if let Some(surface) = self.surface.as_ref() {
                     if let Some(pixels) = capture_screen(&surface, layout.x, layout.y) {
-                        let radius = ((13.0 * layout.scale) as usize).max(2);
+                        let radius =
+                            ((BLUR_RADIUS_LOGICAL * layout.scale).round() as usize).max(3);
                         self.backdrop = Some(blur_backdrop(pixels, surface.width as usize, surface.height as usize, radius));
                     }
                 }
@@ -283,7 +312,14 @@ impl RadialHud {
             if !relayout && !changed && self.shown {
                 return;
             }
-            if render(surface, layout.scale, hud, &visible, self.backdrop.as_deref()) {
+            if render(
+                surface,
+                layout.scale,
+                hud,
+                &visible,
+                self.backdrop.as_deref(),
+                cfg.material,
+            ) {
                 let blend = BLENDFUNCTION {
                     BlendOp: AC_SRC_OVER as u8,
                     BlendFlags: 0,
@@ -454,18 +490,32 @@ fn capture_screen(surface: &Surface, x: i32, y: i32) -> Option<Vec<u32>> {
     }
 }
 
-/// Blur a captured BGRX backdrop with an O(n) box blur and convert it to a
-/// premultiplied, semi-transparent ARGB snapshot. GDI+ blends it into the
-/// layered surface with `AC_SRC_ALPHA`, which is what makes the glass actually
-/// translucent on screen.
+/// Blur a captured BGRX backdrop with two separable box-blur passes. The
+/// result is an opaque RGB snapshot (alpha 0xFF): the material pass below then
+/// mixes a tint gradient and sheen over it, exactly like the effect mockups.
 fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usize) -> Vec<u32> {
     if width == 0 || height == 0 || pixels.len() != width * height {
         return pixels;
     }
     let r = radius.min(width / 2).min(height / 2).max(1);
     let mut tmp = vec![0u32; pixels.len()];
+    for _ in 0..2 {
+        box_blur_horizontal(&pixels, &mut tmp, width, height, r);
+        box_blur_vertical(&tmp, &mut pixels, width, height, r);
+    }
+    pixels
+}
+
+fn box_blur_horizontal(
+    src: &[u32],
+    dst: &mut [u32],
+    width: usize,
+    height: usize,
+    r: usize,
+) {
     for y in 0..height {
-        let row = &pixels[y * width..(y + 1) * width];
+        let row = &src[y * width..(y + 1) * width];
+        let out = &mut dst[y * width..(y + 1) * width];
         let (mut sr, mut sg, mut sb) = (0u32, 0u32, 0u32);
         for p in row.iter().take((r + 1).min(width)) {
             sr += (p >> 16) & 0xFF;
@@ -476,8 +526,7 @@ fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usiz
             let lo = x.saturating_sub(r);
             let hi = (x + r + 1).min(width);
             let count = (hi - lo) as u32;
-            tmp[y * width + x] =
-                0xFF00_0000 | ((sr / count) << 16) | ((sg / count) << 8) | (sb / count);
+            out[x] = 0xFF00_0000 | ((sr / count) << 16) | ((sg / count) << 8) | (sb / count);
             if x >= r {
                 let p = row[x - r];
                 sr -= (p >> 16) & 0xFF;
@@ -492,10 +541,19 @@ fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usiz
             }
         }
     }
+}
+
+fn box_blur_vertical(
+    src: &[u32],
+    dst: &mut [u32],
+    width: usize,
+    height: usize,
+    r: usize,
+) {
     for x in 0..width {
         let (mut sr, mut sg, mut sb) = (0u32, 0u32, 0u32);
         for y in 0..(r + 1).min(height) {
-            let p = tmp[y * width + x];
+            let p = src[y * width + x];
             sr += (p >> 16) & 0xFF;
             sg += (p >> 8) & 0xFF;
             sb += p & 0xFF;
@@ -504,53 +562,103 @@ fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usiz
             let lo = y.saturating_sub(r);
             let hi = (y + r + 1).min(height);
             let count = (hi - lo) as u32;
-            let cr = sr / count;
-            let cg = sg / count;
-            let cb = sb / count;
-            let a = BACKDROP_ALPHA;
-            pixels[y * width + x] = (a << 24)
-                | ((((cr * a) + 127) / 255) << 16)
-                | ((((cg * a) + 127) / 255) << 8)
-                | (((cb * a) + 127) / 255);
+            dst[y * width + x] =
+                0xFF00_0000 | ((sr / count) << 16) | ((sg / count) << 8) | (sb / count);
             if y >= r {
-                let p = tmp[(y - r) * width + x];
+                let p = src[(y - r) * width + x];
                 sr -= (p >> 16) & 0xFF;
                 sg -= (p >> 8) & 0xFF;
                 sb -= p & 0xFF;
             }
             if y + r + 1 < height {
-                let p = tmp[(y + r + 1) * width + x];
+                let p = src[(y + r + 1) * width + x];
                 sr += (p >> 16) & 0xFF;
                 sg += (p >> 8) & 0xFF;
                 sb += p & 0xFF;
             }
         }
     }
-    pixels
 }
 
-/// Average brightness of the un-premultiplied desktop snapshot under the HUD.
-/// The glass picks a light or dark palette from this so text stays legible on
-/// both bright and dark desktops.
-fn backdrop_is_light(pixels: &[u32]) -> bool {
-    if pixels.is_empty() {
-        return false;
+fn grain_noise(x: usize, y: usize, seed: u32) -> f32 {
+    let mut n = seed ^ (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
+    n ^= n >> 16;
+    n = n.wrapping_mul(0x7FEB_352D);
+    n ^= n >> 15;
+    n = n.wrapping_mul(0x846C_A68B);
+    n ^= n >> 16;
+    (n & 0xFFFF) as f32 / 65535.0
+}
+
+/// Turn a blurred, opaque backdrop into the finished glass tile for one
+/// material. This follows the mockup pipeline: tint gradient along the
+/// diagonal, soft top-left sheen, then a subtle luminance grain.
+fn frosted_glass(
+    pixels: &[u32],
+    width: usize,
+    height: usize,
+    scale: f32,
+    material: RadialMaterial,
+) -> Vec<u32> {
+    let count = width.saturating_mul(height);
+    if count == 0 || pixels.len() != count {
+        return Vec::new();
     }
-    let step = (pixels.len() / 4096).max(1);
-    let mut sum = 0u64;
-    let mut count = 0u64;
-    for p in pixels.iter().step_by(step) {
-        let a = (p >> 24) & 0xFF;
-        if a == 0 {
-            continue;
+    let spec = glass_spec(material);
+    let seed = match material {
+        RadialMaterial::Light => 0x2026_1229_u32,
+        RadialMaterial::Dark => 0x2026_1230_u32,
+    };
+    let inv = if scale > 0.0 { 1.0 / scale } else { 1.0 };
+    let mut out = vec![0u32; count];
+    for y in 0..height {
+        let ly = (y as f32 + 0.5) * inv - CARD_Y;
+        for x in 0..width {
+            let idx = y * width + x;
+            let base = pixels[idx];
+            let (mut r, mut g, mut b) = (
+                ((base >> 16) & 0xFF) as f32,
+                ((base >> 8) & 0xFF) as f32,
+                (base & 0xFF) as f32,
+            );
+            let lx = (x as f32 + 0.5) * inv - CARD_X;
+            if lx >= 0.0 && lx <= CARD_W && ly >= 0.0 && ly <= CARD_H {
+                let u = lx / CARD_W;
+                let v = ly / CARD_H;
+                let t = ((u * 0.5 + v * 0.866_025_4) / 1.366_025_4).clamp(0.0, 1.0);
+                let alpha = if t <= 0.56 {
+                    spec.gradient[0] + (spec.gradient[1] - spec.gradient[0]) * (t / 0.56)
+                } else {
+                    spec.gradient[1]
+                        + (spec.gradient[2] - spec.gradient[1]) * ((t - 0.56) / 0.44)
+                };
+                r = r * (1.0 - alpha) + spec.tint[0] * alpha;
+                g = g * (1.0 - alpha) + spec.tint[1] * alpha;
+                b = b * (1.0 - alpha) + spec.tint[2] * alpha;
+                if spec.sheen > 0.0 {
+                    let sx = (lx - 0.17 * CARD_W) / (0.52 * CARD_W);
+                    let sy = (ly - 0.12 * CARD_H) / (0.48 * CARD_H);
+                    let sheen = spec.sheen * (-(sx * sx + sy * sy)).exp();
+                    r = r * (1.0 - sheen) + 255.0 * sheen;
+                    g = g * (1.0 - sheen) + 255.0 * sheen;
+                    b = b * (1.0 - sheen) + 255.0 * sheen;
+                }
+                if spec.grain > 0.0 {
+                    // Uniform noise in ±√3·σ has standard deviation σ.
+                    let noise =
+                        (grain_noise(x, y, seed) - 0.5) * 3.464_101_6 * spec.grain;
+                    r += noise;
+                    g += noise;
+                    b += noise;
+                }
+            }
+            out[idx] = 0xFF00_0000
+                | ((r.clamp(0.0, 255.0).round() as u32) << 16)
+                | ((g.clamp(0.0, 255.0).round() as u32) << 8)
+                | (b.clamp(0.0, 255.0).round() as u32);
         }
-        let r = ((((p >> 16) & 0xFF) * 255 / a).min(255)) as u64;
-        let g = ((((p >> 8) & 0xFF) * 255 / a).min(255)) as u64;
-        let b = ((((p & 0xFF) * 255 / a).min(255))) as u64;
-        sum += r * 299 + g * 587 + b * 114;
-        count += 1;
     }
-    count > 0 && sum / (count * 1000) > 150
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -559,6 +667,45 @@ fn backdrop_is_light(pixels: &[u32]) -> bool {
 
 fn argb(a: u32, r: u32, g: u32, b: u32) -> u32 {
     (a << 24) | (r << 16) | (g << 8) | b
+}
+
+fn with_alpha(color: u32, alpha: u32) -> u32 {
+    (color & 0x00FF_FFFF) | (alpha << 24)
+}
+
+fn palette_for(material: RadialMaterial) -> Palette {
+    match material {
+        // A · light frosted glass: dark ink on a milky ice tint, white edges.
+        RadialMaterial::Light => Palette {
+            card_border: argb(0x98, 255, 255, 255),
+            tile_label: argb(0xE8, 8, 28, 43),
+            label: argb(0xF6, 8, 27, 41),
+            wedge_fill: argb(0x36, 255, 255, 255),
+            wedge_border: argb(0x8A, 255, 255, 255),
+            guide: argb(0x70, 255, 255, 255),
+            hub: argb(0xCC, 6, 19, 31),
+            hub_border: argb(0x5C, 255, 255, 255),
+            hub_text: argb(0xF6, 255, 255, 255),
+            active_border: argb(0x88, 255, 255, 255),
+            top_highlight: argb(0xB2, 255, 255, 255),
+            halo: [(4.0, 0x13), (2.0, 0x22)],
+        },
+        // B · smoky frosted glass: white ink on a deep blue-black tint.
+        RadialMaterial::Dark => Palette {
+            card_border: argb(0x48, 255, 255, 255),
+            tile_label: argb(0xE2, 246, 249, 253),
+            label: argb(0xF2, 255, 255, 255),
+            wedge_fill: argb(0x1E, 255, 255, 255),
+            wedge_border: argb(0x37, 255, 255, 255),
+            guide: argb(0x2A, 255, 255, 255),
+            hub: argb(0xB9, 4, 9, 15),
+            hub_border: argb(0x34, 255, 255, 255),
+            hub_text: argb(0xF6, 255, 255, 255),
+            active_border: argb(0x5C, 255, 255, 255),
+            top_highlight: argb(0x5A, 255, 255, 255),
+            halo: [(4.0, 0x14), (2.0, 0x24)],
+        },
+    }
 }
 
 fn round_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {
@@ -638,36 +785,6 @@ unsafe fn fill_path_gradient(
     }
     GdipFillPath(g, brush as *mut GpBrush, path);
     GdipDeleteBrush(brush as *mut GpBrush);
-}
-
-#[allow(clippy::too_many_arguments)]
-unsafe fn fill_round_rect_gradient(
-    g: *mut GpGraphics,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: f32,
-    colors: &[u32],
-    positions: &[f32],
-) {
-    let path = round_rect_path(x, y, w, h, r);
-    if path.is_null() {
-        return;
-    }
-    fill_path_gradient(
-        g,
-        path,
-        RectF {
-            X: x,
-            Y: y,
-            Width: w,
-            Height: h,
-        },
-        colors,
-        positions,
-    );
-    GdipDeletePath(path);
 }
 
 unsafe fn stroke_round_rect(g: *mut GpGraphics, color: u32, width: f32, x: f32, y: f32, w: f32, h: f32, r: f32) {
@@ -897,6 +1014,7 @@ fn render(
     hud: &WheelHud,
     visible: &[usize],
     backdrop: Option<&[u32]>,
+    material: RadialMaterial,
 ) -> bool {
     unsafe {
         let mut bitmap: *mut GpBitmap = null_mut();
@@ -922,68 +1040,13 @@ fn render(
             GdipDisposeImage(bitmap as *mut GpImage);
             return false;
         };
-        let light = backdrop.map(backdrop_is_light).unwrap_or(false);
-        // Idle glass is neutral: no colour until a direction is chosen. Only
-        // the selected wedge is mint (ACTIVE_STOPS / ACTIVE_INK below). Over a
-        // bright wallpaper the card becomes more opaque and slightly deeper
-        // instead of switching to a milky white theme.
-        let pal = Palette {
-            card_stops: if light {
-                [
-                    argb(0xE8, 34, 36, 39),
-                    argb(0xD8, 24, 26, 29),
-                    argb(0xE0, 17, 19, 22),
-                ]
-            } else {
-                // linear-gradient(150deg, rgba(50,53,57,.52) 0%,
-                //   rgba(27,29,32,.34) 56%, rgba(19,21,24,.44) 100%)
-                [
-                    argb(0x85, 50, 53, 57),
-                    argb(0x57, 27, 29, 32),
-                    argb(0x70, 19, 21, 24),
-                ]
-            },
-            card_border: if light {
-                argb(0x3C, 255, 255, 255)
-            } else {
-                argb(0x24, 255, 255, 255)
-            },
-            tile_label: argb(0xCC, 241, 243, 245),
-            label: argb(0xEE, 255, 255, 255),
-            wedge_fill: argb(0x12, 255, 255, 255),
-            wedge_border: argb(0x1C, 255, 255, 255),
-            guide: argb(0x18, 255, 255, 255),
-            hub: argb(0x8A, 5, 9, 13),
-            hub_border: argb(0x24, 255, 255, 255),
-            hub_text: argb(0xF2, 255, 255, 255),
-            active_border: argb(0x52, 255, 255, 255),
-            top_highlight: if light {
-                argb(0x40, 255, 255, 255)
-            } else {
-                argb(0x2E, 255, 255, 255)
-            },
-        };
+        // The material is an explicit setting (not derived from wallpaper
+        // brightness), so the light and smoky frosted looks stay stable.
+        let pal = palette_for(material);
         GdipGraphicsClear(g, 0);
         GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
         GdipSetTextRenderingHint(g, TextRenderingHintAntiAliasGridFit);
         GdipScaleWorldTransform(g, scale, scale, MatrixOrderPrepend);
-
-        let mut bg: *mut GpBitmap = null_mut();
-        if let Some(pixels) = backdrop {
-            if pixels.len() == (surface.width as usize) * (surface.height as usize) {
-                if GdipCreateBitmapFromScan0(
-                    surface.width,
-                    surface.height,
-                    surface.width * 4,
-                    PIXEL_FORMAT_PARGB,
-                    pixels.as_ptr() as *const u8,
-                    &mut bg,
-                ) != 0
-                {
-                    bg = null_mut();
-                }
-            }
-        }
 
         let family = {
             let f = font_family("Microsoft YaHei UI");
@@ -995,44 +1058,62 @@ fn render(
         };
 
         let clip = round_rect_path(CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS);
-        // Soft shadow, only outside the tile. `box-shadow` should never show
-        // through the translucent glass.
-        if !clip.is_null() {
-            GdipSetClipPath(g, clip, CombineModeExclude);
-        }
-        for i in (0..8).rev() {
-            let grow = 1.0 + i as f32 * 1.25;
-            fill_round_rect(
-                g,
-                argb(0x07, 0, 0, 0),
-                CARD_X - grow,
-                CARD_Y - grow + 2.0 + grow * 0.3,
-                CARD_W + grow * 2.0,
-                CARD_H + grow * 2.0,
-                CARD_RADIUS + grow,
-            );
-        }
-        GdipResetClip(g);
+        // Frosted glass, with NO outer shadow: the tile is an opaque composite
+        // (blurred desktop + tint gradient + sheen + fine grain) clipped to the
+        // rounded card. Paint it as an image so the software material pass and
+        // GDI+ anti-aliased clip combine cleanly.
         if !clip.is_null() {
             GdipSetClipPath(g, clip, CombineModeReplace);
         }
-        if !bg.is_null() {
-            // Blurred desktop snapshot, then the mint-tinted glass gradient on
-            // top. `BACKDROP_ALPHA` is baked into the premultiplied snapshot.
-            GdipDrawImageRectI(g, bg as *mut GpImage, 0, 0, HUD_W as i32, HUD_H as i32);
-        } else {
-            fill_round_rect(g, argb(0xE6, 11, 15, 22), CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS);
-        }
-        fill_round_rect_gradient(
-            g,
-            CARD_X,
-            CARD_Y,
-            CARD_W,
-            CARD_H,
-            CARD_RADIUS,
-            &pal.card_stops,
-            &[0.0, 0.56, 1.0],
+        let fallback_color = match material {
+            RadialMaterial::Light => 0xFF7E_8C9A,
+            RadialMaterial::Dark => 0xFF20_2A36,
+        };
+        let count = (surface.width as usize).saturating_mul(surface.height as usize);
+        let fallback = vec![fallback_color; count];
+        let source = match backdrop {
+            Some(pixels) if pixels.len() == count => pixels,
+            _ => fallback.as_slice(),
+        };
+        let glass = frosted_glass(
+            source,
+            surface.width as usize,
+            surface.height as usize,
+            scale,
+            material,
         );
+        let mut glass_bmp: *mut GpBitmap = null_mut();
+        if !glass.is_empty()
+            && GdipCreateBitmapFromScan0(
+                surface.width,
+                surface.height,
+                surface.width * 4,
+                PIXEL_FORMAT_PARGB,
+                glass.as_ptr() as *const u8,
+                &mut glass_bmp,
+            ) == 0
+            && !glass_bmp.is_null()
+        {
+            GdipDrawImageRectI(
+                g,
+                glass_bmp as *mut GpImage,
+                0,
+                0,
+                HUD_W as i32,
+                HUD_H as i32,
+            );
+            GdipDisposeImage(glass_bmp as *mut GpImage);
+        } else {
+            fill_round_rect(
+                g,
+                fallback_color,
+                CARD_X,
+                CARD_Y,
+                CARD_W,
+                CARD_H,
+                CARD_RADIUS,
+            );
+        }
         GdipResetClip(g);
         if !clip.is_null() {
             GdipDeletePath(clip);
@@ -1105,16 +1186,30 @@ fn render(
             }
 
             if active {
-                // Soft mint glow around the selected wedge. GDI+ has no blur
+                // Soft blue-violet glow around the selected wedge, using the
+                // same icon gradient as the wedge itself. GDI+ has no blur
                 // filter, so a couple of wider translucent copies approximate
-                // the mockup's `drop-shadow(0 0 7px rgba(100,231,178,.42))`.
-                for (extra, alpha) in [(4.0_f32, 0x10_u32), (2.0, 0x1E)] {
+                // a drop shadow.
+                for (extra, alpha) in pal.halo {
                     let halo =
                         wedge_path(cx, cy, WHEEL_INNER_R, WHEEL_R + extra, start - 0.6, sweep + 1.2);
                     if !halo.is_null() {
-                        fill_brush(g, argb(alpha, 100, 231, 178), |brush| {
-                            GdipFillPath(g, brush as *mut GpBrush, halo);
-                        });
+                        let halo_stops = [
+                            with_alpha(ACTIVE_STOPS[0], alpha),
+                            with_alpha(ACTIVE_STOPS[1], alpha),
+                        ];
+                        fill_path_gradient(
+                            g,
+                            halo,
+                            RectF {
+                                X: cx - WHEEL_R,
+                                Y: cy - WHEEL_R,
+                                Width: WHEEL_R * 2.0,
+                                Height: WHEEL_R * 2.0,
+                            },
+                            &halo_stops,
+                            &[0.0, 1.0],
+                        );
                         GdipDeletePath(halo);
                     }
                 }
@@ -1195,11 +1290,44 @@ fn render(
         if !family.is_null() {
             GdipDeleteFontFamily(family);
         }
-        if !bg.is_null() {
-            GdipDisposeImage(bg as *mut GpImage);
-        }
         GdipDeleteGraphics(g);
         GdipDisposeImage(bitmap as *mut GpImage);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(p: u32) -> u32 {
+        let r = (p >> 16) & 0xFF;
+        let g = (p >> 8) & 0xFF;
+        let b = p & 0xFF;
+        (r * 299 + g * 587 + b * 114) / 1000
+    }
+
+    #[test]
+    fn light_and_dark_materials_tint_the_same_backdrop_differently() {
+        let (width, height) = (100usize, 100usize);
+        let src = vec![0xFF80_8080u32; width * height];
+        let light = frosted_glass(&src, width, height, 1.0, RadialMaterial::Light);
+        let dark = frosted_glass(&src, width, height, 1.0, RadialMaterial::Dark);
+        let center = 50 * width + 50;
+        assert!(luminance(light[center]) > 170, "light glass should be milky");
+        assert!(luminance(dark[center]) < 120, "dark glass should be smoky");
+        assert!(luminance(light[center]) > luminance(dark[center]) + 70);
+    }
+
+    #[test]
+    fn glass_composite_leaves_pixels_outside_the_card_untouched() {
+        let (width, height) = (100usize, 100usize);
+        let src = vec![0xFF40_5060u32; width * height];
+        for material in [RadialMaterial::Light, RadialMaterial::Dark] {
+            let out = frosted_glass(&src, width, height, 1.0, material);
+            // (10, 10) is outside the rounded card. With the old soft shadow
+            // these pixels were darkened; the shadowless glass must keep them.
+            assert_eq!(out[10 * width + 10], src[10 * width + 10]);
+        }
     }
 }

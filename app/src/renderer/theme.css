@@ -21,6 +21,12 @@
   --accent-ink: #04121c;
   --accent-bg: #102230;
   --accent-soft: rgba(76, 194, 255, 0.18);
+  /* padmate lite icon palette: blue → violet. */
+  --brand-blue: #2f7bff;
+  --brand-violet: #7c4dff;
+  --brand-mid: #5664ff;
+  --brand-light: #92aaff;
+  --brand-soft: rgba(86, 100, 255, 0.18);
   --amber: #f2b35b;
   --amber-bg: rgba(242, 179, 91, 0.1);
   --red: #ff8a80;

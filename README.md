@@ -51,11 +51,12 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 - **按键映射**：键盘组合键、鼠标事件、`press` / `tap` / `hold`、层、`block`、`functionSet`；摇杆支持 standard / eightWay / fourWay / fourWayDiagonal / knob 五种模式，带死区、饱和、斜向、滞回。只在前台程序匹配规则时输出，不读取窗口标题。旧配置里的 `mouse` 摇杆模式会自动按 `fourWay` 处理。
 - **呼出轮盘快捷键**：映射页的“呼出轮盘”标签，左右摇杆各一张卡片。
   - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后按功能键执行普通映射，不打开径向菜单。状态保存在 `radial.json` 的 `enabled`。
+  - **轮盘材质** 可在“浅色磨砂”和“烟熏磨砂”之间切换，保存在 `radial.json` 的 `material`（`light` / `dark`，默认 `light`）；两种材质都去掉了外圈阴影。
   - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。点击方向输入框后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`；留空的方向不触发。还可以为方向起一个显示名称（最多 24 字符）。
   - 按住功能键（Xbox 默认 Start，可在“设置 → 手柄”更改）呼出轮盘，再推动左或右摇杆；**摇杆回到中间时触发并关闭**，只按住功能键不会触发。
   - **每次只使用先推动的那只摇杆**；轮盘打开时摇杆临时按方向处理（旋钮模式也能用），关闭后恢复。
   - 每个摇杆的 8 个方向在专属轮盘层 `__wheel_ls` / `__wheel_rs` 中写入 `block`，未设置的方向不会透传到平时绑定。
-- **径向菜单（原生 GDI+ 悬浮窗）**：深色玻璃卡片，当前方向以薄荷绿渐变高亮；窗口置顶、鼠标穿透、不抢焦点，主窗口藏在托盘时也能弹出。位置/大小/旋转在“呼出轮盘”页调整并即时保存（`radial.json` 的 `x`/`y`/`enabled` 等）。
+- **径向菜单（原生 GDI+ 悬浮窗）**：无外阴影的浅色或烟熏磨砂玻璃卡片，当前方向以图标同款的蓝紫渐变高亮；窗口置顶、鼠标穿透、不抢焦点，主窗口藏在托盘时也能弹出。材质/位置/大小/旋转在“呼出轮盘”页调整并即时保存（`radial.json` 的 `material`/`x`/`y`/`size` 等）。呼出轮盘页的选中态、位置预览和滑杆也统一为图标的蓝紫配色（“运行中”、连接状态和手柄 A 键仍保留语义绿色）。
 - **开机自启动**：设置页的 **“登录时启动”** 开关（默认关闭）。开启时写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 值 `padmate-lite`，不需要管理员权限；关闭即删除。
 - **按软件自动切换配置**：配置页的“用于”旁点“添加软件”，支持三种方式：
   - **点选窗口…**：切到目标程序并点击它的窗口，读取当前前台程序的 exe；不读取窗口标题。
@@ -75,6 +76,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 ![映射页：原版界面 + 2D 手柄图片（“平时 / 呼出轮盘”两个标签）](padmate-rs/docs/screenshot-keys.png)
 
 ![呼出轮盘页：按住功能键呼出，左右摇杆各四个主方向，可再加斜向；每个方向可设置快捷键和显示名称](padmate-rs/docs/screenshot-wheel.png)
+
+![轮盘材质：浅色磨砂 / 烟熏磨砂可随时切换（图中选中烟熏磨砂）](padmate-rs/docs/screenshot-material.png)
 
 ![图标改色：之前（深蓝黑 + 薄荷绿）与现在（蓝紫渐变 + 白色手柄）](padmate-rs/docs/icon-before-after.png)
 
@@ -105,7 +108,7 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 
 - 如果仓库所在路径包含非 ASCII 字符，GNU `ld` 可能无法处理目标目录。可把 `CARGO_TARGET_DIR` 设为纯 ASCII 路径，例如 `$env:CARGO_TARGET_DIR = 'D:\padmate-rs-target'`；脚本会通过 `cargo metadata` 读取实际 target 目录。
 - 仓库不提交 `.cargo/config.toml`；如需使用 crates.io 镜像或自定义 `target-dir`，请在自己的 `.cargo/config.toml` 中配置。
-- 运行测试：`cargo test --lib`（50 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、配置规则、数据迁移和桌面集成等）。
+- 运行测试：`cargo test --lib`（52 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、磨砂材质、配置规则、数据迁移和桌面集成等）。
 - `padmate-rs/ui/` 是已构建好的前端产物；其源码在 `app/`（来自上游 padmate 的 `app/` 快照，MIT，已包含本项目的界面改动）。重新构建前端请参考 `app/package.json` 中的脚本，并把 renderer 的输出目录放到 `padmate-rs/ui/`；普通使用者不需要重新构建前端。
 
 ## 项目结构

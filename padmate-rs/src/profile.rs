@@ -68,6 +68,24 @@ pub const BUTTON_CONTROLS: [&str; 16] = [
 pub const WHEEL_DIRS: [&str; 4] = ["up", "down", "left", "right"];
 pub const WHEEL_DIAGONAL_DIRS: [&str; 4] = ["upleft", "upright", "downleft", "downright"];
 
+/// Frosted-glass treatment for the native radial menu. The two options follow
+/// the light frosted and smoky frosted effect mockups; both remove the outer
+/// shadow and use a stronger blurred backdrop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadialMaterial {
+    Light,
+    Dark,
+}
+
+impl RadialMaterial {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
 /// Visual settings for the native radial menu. Stored separately from
 /// config.json so saving a profile/config from the original renderer never
 /// drops these options.
@@ -88,6 +106,8 @@ pub struct RadialConfig {
     pub rotation: i32,
     /// Scale of the radial menu relative to its 312x340 logical design.
     pub size: f64,
+    /// Frosted-glass material: "light" (the default) or "dark".
+    pub material: RadialMaterial,
 }
 
 impl Default for RadialConfig {
@@ -98,6 +118,7 @@ impl Default for RadialConfig {
             y: 0.5,
             rotation: 0,
             size: 0.7,
+            material: RadialMaterial::Light,
         }
     }
 }
@@ -126,6 +147,13 @@ impl RadialConfig {
                 cfg.size = size.clamp(0.6, 1.5);
             }
         }
+        if let Some(material) = v.get("material").and_then(|x| x.as_str()) {
+            cfg.material = match material {
+                "dark" => RadialMaterial::Dark,
+                "light" => RadialMaterial::Light,
+                _ => cfg.material,
+            };
+        }
         cfg
     }
 
@@ -136,6 +164,7 @@ impl RadialConfig {
             "y": self.y,
             "rotation": self.rotation,
             "size": self.size,
+            "material": self.material.as_str(),
         })
     }
 }
@@ -1062,6 +1091,14 @@ mod tests {
         assert!(!disabled.enabled);
         assert!(!RadialConfig::from_value(&disabled.to_json()).enabled);
         assert_eq!(RadialConfig::from_value(&defaults.to_json()), defaults);
+        assert_eq!(defaults.material, RadialMaterial::Light);
+        let dark = RadialConfig::from_value(&json!({"material": "dark"}));
+        assert_eq!(dark.material, RadialMaterial::Dark);
+        assert_eq!(RadialConfig::from_value(&dark.to_json()), dark);
+        assert_eq!(
+            RadialConfig::from_value(&json!({"material": "unknown"})).material,
+            RadialMaterial::Light
+        );
     }
 
     #[test]

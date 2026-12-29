@@ -2021,8 +2021,10 @@ impl Ui {
             self.message("大小必须在 0.6 到 1.5 之间", MB_OK | MB_ICONERROR);
             return;
         }
+        let current = read_radial_config(&self.data_dir());
         let cfg = RadialConfig {
-            enabled: read_radial_config(&self.data_dir()).enabled,
+            enabled: current.enabled,
+            material: current.material,
             x,
             y,
             rotation,
