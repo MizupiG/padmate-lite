@@ -519,6 +519,10 @@ pub struct Rule {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub enabled: bool,
+    /// Whether any profile is allowed to send input at all. This is a master
+    /// switch separate from profile auto-switching (`enabled`) and from the
+    /// temporary pause in the tray/top bar. It defaults to off on purpose.
+    pub mapping_enabled: bool,
     pub default_profile: String,
     pub function_key: String,
     pub rules: Vec<Rule>,
@@ -528,6 +532,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             enabled: false,
+            mapping_enabled: false,
             default_profile: "default".to_string(),
             function_key: "start".to_string(),
             rules: Vec::new(),
@@ -540,6 +545,9 @@ impl Config {
         let mut cfg = Config::default();
         if let Some(b) = v.get("enabled").and_then(|x| x.as_bool()) {
             cfg.enabled = b;
+        }
+        if let Some(b) = v.get("mappingEnabled").and_then(|x| x.as_bool()) {
+            cfg.mapping_enabled = b;
         }
         // padmate 1.2 retired defaultProfile: applications no rule binds always
         // use the fixed "default" profile (ADR-0008). Keep our field fixed too.
@@ -573,9 +581,10 @@ fn normalize_path(s: &str) -> String {
 
 /// padmate's Select: in file order, the first enabled rule whose exe matches
 /// wins; a bare file name matches the exe base name, a path matches the whole
-/// normalized path. An application no rule binds gets the fixed "default"
-/// profile. Disabled automatic selection keeps the caller's current profile,
-/// which is represented here by returning None.
+/// normalized path. With automatic selection on, an application no rule binds
+/// returns None: the caller pauses mapping instead of borrowing another app's
+/// profile (or an unrequested default). Disabled automatic selection also
+/// returns None; the caller keeps its current profile in that case.
 pub fn exe_matches(pattern: &str, exe_path: &str) -> bool {
     if exe_path.is_empty() || pattern.is_empty() {
         return false;
@@ -603,7 +612,7 @@ pub fn pick_profile_id(
             return Some(rule.profile.clone());
         }
     }
-    exists("default").then(|| "default".to_string())
+    None
 }
 
 fn normalize_exe(exe: &str) -> String {
@@ -1076,7 +1085,7 @@ mod tests {
         );
         assert_eq!(
             pick_profile_id(&cfg, &profiles, r"C:\Windows\other.exe").as_deref(),
-            Some("default")
+            None
         );
     }
 
@@ -1130,6 +1139,10 @@ mod tests {
         assert!(!Config::default().enabled);
         assert!(!Config::from_value(&json!({})).enabled);
         assert!(Config::from_value(&json!({"enabled": true})).enabled);
+        assert!(!Config::default().mapping_enabled);
+        assert!(!Config::from_value(&json!({})).mapping_enabled);
+        assert!(Config::from_value(&json!({"mappingEnabled": true})).mapping_enabled);
+        assert!(!Config::from_value(&json!({"mappingEnabled": false})).mapping_enabled);
     }
 
     fn temp_data_dir(name: &str) -> PathBuf {
@@ -1204,7 +1217,7 @@ mod tests {
     }
 
     #[test]
-    fn unmatched_apps_get_a_real_default_profile() {
+    fn unmatched_apps_pause_instead_of_borrowing_a_profile() {
         let root = temp_data_dir("unmatched");
         let target = root.join("install");
         std::fs::create_dir_all(target.join("profiles/1")).unwrap();
@@ -1224,7 +1237,7 @@ mod tests {
         );
         assert_eq!(
             pick_profile_id(&cfg, &profiles, r"C:\Games\game.exe").as_deref(),
-            Some("default")
+            None
         );
         let default = load_json(&target.join("profiles/default/profile.json")).unwrap();
         assert_eq!(default["schemaVersion"], 1);

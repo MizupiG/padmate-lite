@@ -32,7 +32,10 @@ import { StartFailure } from "./StartFailure";
 import {
   defaultProfileName,
   isDefaultProfile,
+  mappingEnabled,
   profileName,
+  readConfig,
+  setMappingEnabled,
   sortProfilesByName,
 } from "./state/library-model";
 import { effectiveFunctionKey } from "./state/pads-model";
@@ -43,7 +46,13 @@ import {
   type PadmateStore,
   type Page,
 } from "./state/store";
-import { Dialog, MenuButton, type MenuEntry, Segmented } from "./ui/controls";
+import {
+  Dialog,
+  MenuButton,
+  type MenuEntry,
+  Segmented,
+  Switch,
+} from "./ui/controls";
 import { Icon, type IconName } from "./ui/Icon";
 import { BindingsListDialog } from "./workspace/BindingsListDialog";
 import { ControllerWorkspace } from "./workspace/ControllerWorkspace";
@@ -76,13 +85,16 @@ function railPage(page: Page): Page {
 function StatusPill({ state, t }: { state: ShellState; t: Translate }) {
   const status = state.status;
   if (!status) return null;
-  const key = status.paused
-    ? "paused"
-    : status.capturing
-      ? "capturing"
-      : status.suspended && status.suspended !== "none"
-        ? "suspended"
-        : "running";
+  const mappingOn = mappingEnabled(readConfig(state.config));
+  const key = !mappingOn
+    ? "off"
+    : status.paused
+      ? "paused"
+      : status.capturing
+        ? "capturing"
+        : status.suspended && status.suspended !== "none"
+          ? "suspended"
+          : "running";
   return (
     <span className="status-pill" data-state={key} role="status">
       <span className="status-dot" />
@@ -106,6 +118,35 @@ function PauseButton({ state, t }: { state: ShellState; t: Translate }) {
     >
       <Icon name={paused ? "play" : "pause"} stroke={2} />
     </button>
+  );
+}
+
+/**
+ * The persistent master switch beside the temporary pause button. It is not
+ * the profile auto-switching switch ("enabled") and not the tray pause.
+ */
+function GlobalMappingSwitch({
+  state,
+  t,
+}: {
+  state: ShellState;
+  t: Translate;
+}) {
+  const config = readConfig(state.config);
+  const enabled = mappingEnabled(config);
+  const ready = state.connection.phase === "connected" && config !== null;
+  return (
+    <span className="global-mapping-toggle" title={t("globalMappingHint")}>
+      <span className="global-mapping-label">{t("globalMapping")}</span>
+      <Switch
+        checked={enabled}
+        label={t("globalMapping")}
+        disabled={!ready}
+        onChange={(next) =>
+          void state.updateConfig((current) => setMappingEnabled(current, next))
+        }
+      />
+    </span>
   );
 }
 
@@ -780,6 +821,7 @@ export function App({ store }: { store: PadmateStore }) {
             )}
           </div>
           <div className="topbar-end">
+            <GlobalMappingSwitch state={state} t={t} />
             <StatusPill state={state} t={t} />
             <PauseButton state={state} t={t} />
             {overview && (

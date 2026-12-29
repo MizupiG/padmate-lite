@@ -247,6 +247,26 @@ export function switchingEnabled(config: Config | null): boolean {
   return config?.enabled === true;
 }
 
+/**
+ * config.mappingEnabled: the persistent master switch beside pause/resume.
+ * The schema predates this lite-only member, so it travels through the JSON
+ * document untouched and is read/written here. A missing member means off.
+ */
+type LiteConfig = Config & { mappingEnabled?: boolean };
+export function mappingEnabled(config: Config | null): boolean {
+  return config !== null && (config as LiteConfig).mappingEnabled === true;
+}
+
+/** config.mappingEnabled: allow any profile to emit input (default off). */
+export function setMappingEnabled(
+  config: Config,
+  enabled: boolean,
+): Config | null {
+  return mappingEnabled(config) === enabled
+    ? null
+    : ({ ...config, mappingEnabled: enabled } as Config);
+}
+
 function rulesOf(config: Config): ConfigRule[] {
   return Array.isArray(config.rules) ? config.rules : [];
 }

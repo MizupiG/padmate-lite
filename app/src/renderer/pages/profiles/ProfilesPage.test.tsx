@@ -526,11 +526,11 @@ describe("profile cards", () => {
       "profile-card-paint",
       "profile-card-photo",
     ]);
-    // The default goes by 默认 whatever it stores, says what it is for and
-    // takes no apps: every app without a binding uses it.
+    // The default goes by 默认 whatever it stores, is a built-in starting
+    // profile, and takes no app bindings.
     const fixed = cardOf("默认");
     expect(fixed.getAttribute("data-default")).toBe("true");
-    expect(within(fixed).getByText("未绑定的软件使用此配置")).toBeTruthy();
+    expect(within(fixed).getByText("内置初始配置，可编辑按键")).toBeTruthy();
     expect(
       within(fixed).queryByRole("button", { name: "添加软件" }),
     ).toBeNull();
@@ -1880,7 +1880,7 @@ describe("profile operations", () => {
     ).toBeTruthy();
     const fixed = cardOf("Default");
     expect(
-      within(fixed).getByText("Used by apps without a binding"),
+      within(fixed).getByText("Built-in starting profile; edit its bindings"),
     ).toBeTruthy();
     fireEvent.click(
       within(cardOf("Paint")).getByRole("button", { name: "krita.exe" }),

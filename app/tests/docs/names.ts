@@ -128,7 +128,10 @@ export const names: Name[] = [
   // Guide 6: profiles, switching by app and inheritance
   ["默认", "Default"],
   ["导入…", "Import…"],
-  ["未绑定的软件使用此配置", "Used by apps without a binding"],
+  [
+    "内置初始配置，可编辑按键",
+    "Built-in starting profile; edit its bindings",
+  ],
   ["使用中", "In use"],
   ["复制", "Duplicate"],
   ["导出…", "Export…"],

@@ -236,7 +236,7 @@ test("配置 page creates, binds, moves, switches and deletes profiles through c
     await expect(
       card("default").getByRole("heading", { name: "默认" }),
     ).toBeVisible();
-    await expect(card("default")).toContainText("未绑定的软件使用此配置");
+    await expect(card("default")).toContainText("内置初始配置，可编辑按键");
     await expect(
       card("default").getByRole("button", { name: "添加软件", exact: true }),
     ).toHaveCount(0);

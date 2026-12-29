@@ -283,6 +283,28 @@ describe("desktop workspace", () => {
     expect(api.pause).toHaveBeenCalledTimes(1);
     expect(api.resume).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps a persistent global mapping switch beside pause, off by default", async () => {
+    const { api } = setup();
+    const user = userEvent.setup();
+    const global = await screen.findByRole("switch", { name: "全局映射" });
+    await waitFor(() => expect(global.hasAttribute("disabled")).toBe(false));
+    expect(global.getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelector(".status-pill")?.textContent).toBe("已关闭");
+
+    await user.click(global);
+    await waitFor(() =>
+      expect(global.getAttribute("aria-checked")).toBe("true"),
+    );
+    expect(api.putConfig).toHaveBeenCalledTimes(1);
+    const [saved] = vi.mocked(api.putConfig).mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(JSON.parse(saved).mappingEnabled).toBe(true);
+    expect(api.pause).not.toHaveBeenCalled();
+    expect(document.querySelector(".status-pill")?.textContent).toBe("运行中");
+  });
 });
 
 describe("overlay settings", () => {
@@ -1358,9 +1380,7 @@ describe("start at sign-in", () => {
     );
     fireEvent.click(toggle());
     await waitFor(() =>
-      expect(app.store.getState().error).toBe(
-        "无法更改登录时启动。",
-      ),
+      expect(app.store.getState().error).toBe("无法更改登录时启动。"),
     );
     expect(toggle().getAttribute("aria-checked")).toBe("false");
   });

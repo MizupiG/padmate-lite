@@ -128,6 +128,27 @@
 .topbar-end {
   flex: none;
 }
+.global-mapping-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.global-mapping-toggle .switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+}
+.global-mapping-toggle .switch::after {
+  top: 2px;
+  left: 2px;
+}
+.global-mapping-toggle .switch[aria-checked="true"]::after {
+  left: 17px;
+}
 .topbar-start > .menu-anchor {
   min-width: 0;
 }
@@ -245,6 +266,9 @@
 }
 .status-pill[data-state="capturing"] .status-dot {
   background: var(--accent);
+}
+.status-pill[data-state="off"] .status-dot {
+  background: var(--text-4);
 }
 
 .page-content {
@@ -474,6 +498,16 @@
   color: var(--text-3);
 }
 
+@media (max-width: 520px) {
+  .global-mapping-toggle {
+    width: 36px;
+    justify-content: center;
+  }
+  .global-mapping-toggle .global-mapping-label {
+    display: none;
+  }
+}
+
 /* Windows high contrast; see the note at the end of ui/ui.css. */
 @media (forced-colors: active) {
   .nav-item[aria-current="page"] {
@@ -486,6 +520,7 @@
     background: Mark;
   }
   .status-dot,
+  .status-pill[data-state="off"] .status-dot,
   .status-pill[data-state="paused"] .status-dot,
   .status-pill[data-state="suspended"] .status-dot,
   .status-pill[data-state="capturing"] .status-dot,

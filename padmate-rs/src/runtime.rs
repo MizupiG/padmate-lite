@@ -461,7 +461,9 @@ fn run(rt: Arc<Runtime>) {
             || fg_stem == "logonui";
         // "enabled" in padmate's config turns foreground auto-selection on or
         // off; it is not the pause switch. Pausing is the tray's job.
-        let active = !rt.paused.load(Ordering::Relaxed) && !suspended_by_fg;
+        // `mappingEnabled` is the separate, persistent master switch shown
+        // beside the pause button; off means no profile may emit input.
+        let active = mapping_active(&cfg, rt.paused.load(Ordering::Relaxed), suspended_by_fg);
 
         // ---- profile selection ----
         let desired = desired_profile_id(
@@ -521,15 +523,21 @@ fn run(rt: Arc<Runtime>) {
             }
         } else {
             force_reload = false;
-            // With no usable profile (for example the fixed default was
-            // deleted while auto-switching is on) release held inputs instead
-            // of leaving the previous app's engine running.
+            // No matched profile (or no usable profile at all): release held
+            // inputs and pause mapping instead of leaving the previous app's
+            // engine running.
             if let Some(mut old) = engine.take() {
                 old.reset_session(&mut sink);
             }
             current_id = None;
             if let Ok(mut st) = rt.status.lock() {
-                st.message = format!("找不到配置文件（数据目录 {}）", data.display());
+                st.message = if !cfg.mapping_enabled {
+                    "全局映射已关闭".to_string()
+                } else if cfg.enabled {
+                    "当前软件未匹配到配置，自动暂停映射".to_string()
+                } else {
+                    format!("找不到配置文件（数据目录 {}）", data.display())
+                };
             }
         }
 
@@ -600,10 +608,9 @@ pub fn data_dir() -> PathBuf {
 
 /// Pick the profile for the current foreground program.
 ///
-/// Automatic selection mirrors upstream padmate: an app without a matching
-/// rule gets the fixed `default` profile, never whichever app-specific profile
-/// happened to be active last. A missing default is represented by `None`, so
-/// the caller can stop the engine rather than leak another app's shortcuts.
+/// With automatic selection on, only an enabled rule whose profile exists may
+/// select a profile. An unmatched app gets `None`, which pauses mapping
+/// instead of leaking another app's shortcuts or using an unrequested default.
 /// With automatic selection off, the current (or last manually chosen) profile
 /// is kept as before.
 fn desired_profile_id(
@@ -635,6 +642,10 @@ fn desired_profile_id(
     exists("default").then(|| "default".to_string())
 }
 
+fn mapping_active(cfg: &Config, paused: bool, suspended_by_fg: bool) -> bool {
+    cfg.mapping_enabled && !paused && !suspended_by_fg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,6 +654,17 @@ mod tests {
         events
             .iter()
             .find(|e| e["kind"] == kind && e["control"] == control)
+    }
+
+    #[test]
+    fn global_mapping_switch_defaults_off_and_gates_every_output_path() {
+        let mut cfg = Config::default();
+        assert!(!cfg.mapping_enabled);
+        assert!(!mapping_active(&cfg, false, false));
+        cfg.mapping_enabled = true;
+        assert!(mapping_active(&cfg, false, false));
+        assert!(!mapping_active(&cfg, true, false));
+        assert!(!mapping_active(&cfg, false, true));
     }
 
     #[test]
@@ -735,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn auto_selection_uses_default_for_unmatched_apps_not_last_profile() {
+    fn auto_selection_maps_only_matched_apps_and_pauses_otherwise() {
         let profile = |id: &str| ProfileEntry {
             id: id.to_string(),
             path: PathBuf::from(format!("{id}.json")),
@@ -770,11 +792,10 @@ mod tests {
                 r"C:\Games\my-game.exe",
             )
             .as_deref(),
-            Some("default")
+            None
         );
 
-        // If the default profile is unavailable, do not fall back to the
-        // profile for the paint app; the caller sees None and stops the engine.
+        // A game also gets no profile when the paint profile is the only one.
         let only_one = vec![profile("1")];
         assert_eq!(
             desired_profile_id(
@@ -784,6 +805,21 @@ mod tests {
                 Some("1"),
                 None,
                 r"C:\Games\my-game.exe",
+            ),
+            None
+        );
+
+        // A rule whose profile was deleted is skipped; it must not fall back
+        // to an existing default while automatic selection is on.
+        let default_only = vec![profile("default")];
+        assert_eq!(
+            desired_profile_id(
+                &cfg,
+                &default_only,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Apps\UDMPaintPRO.exe",
             ),
             None
         );
