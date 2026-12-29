@@ -608,19 +608,6 @@ impl Engine {
         self.wheel_enabled = enabled;
     }
 
-    /// Whether the active profile defines at least one radial shortcut. Empty
-    /// wheel layers (`{block:true}` only) do not count: without them the
-    /// function key has nothing to open and must stay an ordinary mapping.
-    fn has_wheel_shortcuts(&self) -> bool {
-        ["__wheel_ls", "__wheel_rs"].iter().any(|name| {
-            self.profile.layers.get(*name).is_some_and(|layer| {
-                layer.values().any(|binding| {
-                    binding.press.is_some() || binding.tap.is_some() || binding.hold.is_some()
-                })
-            })
-        })
-    }
-
     /// One polling tick. `active` is false while paused, while the settings
     /// window is in front, or the session is locked: outputs are released and
     /// held controls stay suppressed until they are released and pressed again.
@@ -747,11 +734,12 @@ impl Engine {
         want[6] = trig_on;
         want[7] = trig_on2;
 
-        // The function key opens the radial wheels only when this profile
-        // actually has wheel shortcuts. With the global switch left on, a
-        // profile/game that never configured a wheel must keep Start as an
-        // ordinary control instead of swallowing it into an empty HUD.
-        let function_held = if self.wheel_enabled && self.has_wheel_shortcuts() {
+        // The function key always opens the radial wheel when the feature is
+        // enabled, even when no direction has been assigned yet: an empty wheel
+        // is the discoverable entry point for configuring one. The wheel's
+        // unset directions are blocked, so holding the function key cannot leak
+        // the sticks' normal bindings either.
+        let function_held = if self.wheel_enabled {
             match self.profile.function_idx.and_then(|i| CONTROLS.get(i)) {
                 Some(_) => {
                     let idx = self.profile.function_idx.unwrap();
@@ -1374,7 +1362,7 @@ mod tests {
     }
 
     #[test]
-    fn function_key_stays_mapped_when_profile_has_no_wheel_shortcuts() {
+    fn function_key_opens_an_empty_wheel_without_shortcuts() {
         let p = json!({
             "layers": {"base": {
                 "start": {"press": {"type": "keys", "keys": "T", "mode": "tap"}},
@@ -1385,20 +1373,25 @@ mod tests {
         let mut s = MockSink::default();
         let mut raw = RawController::default();
 
-        // The global radial switch defaults to on, but this profile has no
-        // wheel shortcuts: Start must keep its normal mapping and not open an
-        // empty menu.
+        // With no directions assigned, holding the function key still shows
+        // the wheel so the user can discover it and fill in shortcuts.
         raw.buttons = XI_START;
         e.tick(&mut s, &raw, 0, true);
-        assert_eq!(s.events, vec![(0x54, true), (0x54, false)]);
-        assert!(!e.wheel_hud_open());
+        assert!(s.events.is_empty(), "the function key belongs to the wheel");
+        assert!(e.wheel_hud_open());
 
         raw.ls = [0.0, 1.0];
         e.tick(&mut s, &raw, 10, true);
-        assert_eq!(
-            s.events[2..],
-            [(0x57, true), (0x57, false)],
-            "the ordinary stick mapping stays available while Start is held"
+        assert!(s.events.is_empty(), "empty wheel directions do not leak the stick mapping");
+
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 30, true);
+        assert!(!e.wheel_hud_open());
+        assert!(
+            s.events.is_empty(),
+            "a function-key tap that only opened and closed the wheel sends nothing"
         );
     }
 

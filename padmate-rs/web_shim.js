@@ -367,7 +367,7 @@
     supported: false,
     phase: "idle",
     autoCheck: true,
-    currentVersion: "0.2.5",
+    currentVersion: "0.2.6",
     version: "",
     percent: 0,
     error: "",
