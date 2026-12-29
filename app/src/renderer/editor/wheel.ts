@@ -11,7 +11,7 @@
 //     through to the stick's normal bindings while the wheel is open;
 //   * no trigger binding is needed: holding the pad's function key opens both
 //     wheel layers. While it is held, both sticks are read as four-way
-//     direction selectors and their normal knob/mouse modes pause.
+//     direction selectors and their normal knob mode pauses.
 //
 // The wheel stays in the profile's own data, so it survives restarts and
 // updates. `setWheelTrigger` is kept for older profiles edited by the

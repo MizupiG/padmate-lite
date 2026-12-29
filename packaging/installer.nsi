@@ -137,6 +137,10 @@ Section "${APP_NAME}" SecMain
     File "..\dist\README.md"
     File "..\dist\LICENSE"
 
+    ; UI and docs are owned by the installer. Replace the whole trees on an
+    ; in-place update so old hashed assets do not pile up across versions.
+    RMDir /r "$INSTDIR\ui"
+    RMDir /r "$INSTDIR\docs"
     SetOutPath "$INSTDIR\ui"
     File /r "..\dist\ui\*.*"
     SetOutPath "$INSTDIR\docs"

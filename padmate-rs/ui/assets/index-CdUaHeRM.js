@@ -54296,8 +54296,8 @@ function WheelWorkspace({
           ) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-hint", children: tx$5(
             language,
-            "轮盘打开时，当前使用的摇杆临时用来选方向（四向或八向），旋钮和鼠标模式暂停，关闭后恢复原样。",
-            "While the menu is open, the active stick selects a direction (four- or eight-way); knob and mouse modes pause and resume when it closes."
+            "轮盘打开时，当前使用的摇杆临时用来选方向（四向或八向），旋钮模式暂停，关闭后恢复原样。",
+            "While the menu is open, the active stick selects a direction (four- or eight-way); knob mode pauses and resumes when it closes."
           ) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-hint", children: tx$5(
             language,
