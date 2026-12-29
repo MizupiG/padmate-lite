@@ -15,7 +15,7 @@ ShowUninstDetails show
 
 !define APP_NAME "padmate lite"
 !define APP_EXE "padmate-lite.exe"
-!define APP_VERSION "0.2.0"
+!define APP_VERSION "0.2.1"
 !define APP_PUBLISHER "padmate lite contributors"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\padmate-lite"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -39,7 +39,7 @@ InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 !include "LogicLib.nsh"
 !include "x64.nsh"
 
-VIProductVersion "0.2.0.0"
+VIProductVersion "0.2.1.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
@@ -168,10 +168,11 @@ Section "${APP_NAME}" SecMain
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" 4096
 
     ; If "launch at sign-in" was turned on, keep it on and point it at the
-    ; (possibly new) executable location. Leave a disabled setting untouched.
+    ; (possibly new) executable location with the tray-only flag. Leave a
+    ; disabled setting untouched.
     ReadRegStr $R1 HKCU "${RUN_KEY}" "${RUN_VALUE}"
     ${If} $R1 != ""
-        WriteRegStr HKCU "${RUN_KEY}" "${RUN_VALUE}" '"$INSTDIR\${APP_EXE}"'
+        WriteRegStr HKCU "${RUN_KEY}" "${RUN_VALUE}" '"$INSTDIR\${APP_EXE}" --tray'
     ${EndIf}
 
     ; A reinstall may have chosen a different folder. Remove only a previous

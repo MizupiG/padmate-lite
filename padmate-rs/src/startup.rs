@@ -9,6 +9,8 @@ use windows_sys::Win32::System::Registry::{
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "padmate-lite";
+/// Sign-in launches use this flag so the app only adds its tray icon.
+pub const TRAY_ARG: &str = "--tray";
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
@@ -82,7 +84,7 @@ fn read_entry() -> Result<Option<String>, u32> {
 }
 
 fn launch_command(exe: &str) -> String {
-    format!("\"{exe}\"")
+    format!("\"{exe}\" {TRAY_ARG}")
 }
 
 fn command_exe(command: &str) -> &str {
@@ -97,6 +99,13 @@ fn command_exe(command: &str) -> &str {
 
 fn same_path(left: &str, right: &str) -> bool {
     left.replace('/', "\\").to_lowercase() == right.replace('/', "\\").to_lowercase()
+}
+
+fn command_has_tray_arg(command: &str) -> bool {
+    command
+        .split_whitespace()
+        .skip(1)
+        .any(|arg| arg.eq_ignore_ascii_case(TRAY_ARG))
 }
 
 fn state_value(entry: Option<&str>, exe: Option<&str>) -> Value {
@@ -118,6 +127,51 @@ fn current_exe() -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+fn write_entry(exe: &str) -> Result<(), u32> {
+    let key = open_run(KEY_SET_VALUE)?;
+    let name = wide(RUN_VALUE);
+    let command = wide(&launch_command(exe));
+    let code = unsafe {
+        RegSetValueExW(
+            key,
+            name.as_ptr(),
+            0,
+            REG_SZ,
+            command.as_ptr() as *const u8,
+            (command.len() * 2) as u32,
+        )
+    };
+    unsafe { RegCloseKey(key) };
+    if code == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(code)
+    }
+}
+
+/// Whether this process was started by the sign-in entry.
+pub fn launched_in_tray() -> bool {
+    std::env::args_os()
+        .skip(1)
+        .any(|arg| arg.to_string_lossy().eq_ignore_ascii_case(TRAY_ARG))
+}
+
+/// Older versions wrote the executable path without the tray flag. Update
+/// such an entry in place so the next sign-in stays in the tray as well.
+/// Entries that point at a different executable are left untouched.
+pub fn migrate_legacy_entry() {
+    let Ok(Some(entry)) = read_entry() else {
+        return;
+    };
+    let Some(exe) = current_exe() else {
+        return;
+    };
+    if !same_path(command_exe(&entry), &exe) || command_has_tray_arg(&entry) {
+        return;
+    }
+    let _ = write_entry(&exe);
+}
+
 /// Read the current user's sign-in entry without modifying the registry.
 pub fn get() -> Result<Value, u32> {
     let entry = read_entry()?;
@@ -128,23 +182,7 @@ pub fn get() -> Result<Value, u32> {
 pub fn set(enabled: bool) -> Result<Value, u32> {
     if enabled {
         let exe = current_exe().ok_or(ERROR_FILE_NOT_FOUND)?;
-        let key = open_run(KEY_SET_VALUE)?;
-        let name = wide(RUN_VALUE);
-        let command = wide(&launch_command(&exe));
-        let code = unsafe {
-            RegSetValueExW(
-                key,
-                name.as_ptr(),
-                0,
-                REG_SZ,
-                command.as_ptr() as *const u8,
-                (command.len() * 2) as u32,
-            )
-        };
-        unsafe { RegCloseKey(key) };
-        if code != ERROR_SUCCESS {
-            return Err(code);
-        }
+        write_entry(&exe)?;
     } else {
         let key = open_run(KEY_SET_VALUE)?;
         let name = wide(RUN_VALUE);
@@ -166,12 +204,16 @@ mod tests {
         let command = launch_command(r"C:\Program Files\Pad Mate\padmate-lite.exe");
         assert_eq!(
             command,
-            r#""C:\Program Files\Pad Mate\padmate-lite.exe""#
+            r#""C:\Program Files\Pad Mate\padmate-lite.exe" --tray"#
         );
         assert_eq!(
             command_exe(&command),
             r"C:\Program Files\Pad Mate\padmate-lite.exe"
         );
+        assert!(command_has_tray_arg(&command));
+        assert!(!command_has_tray_arg(
+            r#""C:\Program Files\Pad Mate\padmate-lite.exe""#
+        ));
     }
 
     #[test]
@@ -183,5 +225,11 @@ mod tests {
         let missing = state_value(None, Some(r"C:\Tools\padmate-lite.exe"));
         assert_eq!(missing["enabled"], false);
         assert_eq!(missing["current"], false);
+        let legacy = state_value(
+            Some(r#""C:\Tools\padmate-lite.exe""#),
+            Some(r"C:\Tools\padmate-lite.exe"),
+        );
+        assert_eq!(legacy["enabled"], true);
+        assert_eq!(legacy["current"], true);
     }
 }

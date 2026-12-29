@@ -15,6 +15,7 @@ use crate::apps;
 use crate::profile;
 use crate::radial::RadialHud;
 use crate::runtime::{self, Runtime};
+use crate::startup;
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -1247,6 +1248,8 @@ fn load_app_icon(hinst: HINSTANCE, cx: i32, cy: i32) -> HICON {
 /// Run the original padmate renderer in a WebView2 host window.
 pub fn run() {
     unsafe {
+        startup::migrate_legacy_entry();
+        let start_in_tray = startup::launched_in_tray();
         let dbg = |m: &str| {
             if cfg!(debug_assertions) {
                 eprintln!("[padmate-web] {m}");
@@ -1289,7 +1292,9 @@ pub fn run() {
         if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
             dbg("another instance exists");
             let existing = FindWindowW(class_name.as_ptr(), std::ptr::null());
-            if !existing.is_null() {
+            // A sign-in launch must stay quiet when the app is already
+            // running. A normal launch brings the existing window forward.
+            if !existing.is_null() && !start_in_tray {
                 PostMessageW(existing, SHOW_MSG, 0, 0);
                 SetForegroundWindow(existing);
             }
@@ -1381,9 +1386,11 @@ pub fn run() {
         }
         bridge.hwnd.store(hwnd as isize, Ordering::SeqCst);
         host.tray_add();
-        ShowWindow(hwnd, SW_SHOW);
-        UpdateWindow(hwnd);
-        host.show_ui();
+        if !start_in_tray {
+            ShowWindow(hwnd, SW_SHOW);
+            UpdateWindow(hwnd);
+            host.show_ui();
+        }
         SetTimer(hwnd, TICK_TIMER, 30, None);
 
         let mut msg: MSG = std::mem::zeroed();
