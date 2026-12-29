@@ -25,8 +25,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.1-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.1-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.1-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.2-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.2-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.2-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -50,7 +50,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 - **按键映射**：键盘组合键、鼠标事件、`press` / `tap` / `hold`、层、`block`、`functionSet`；摇杆支持 standard / eightWay / fourWay / fourWayDiagonal / knob 五种模式，带死区、饱和、斜向、滞回。只在前台程序匹配规则时输出，不读取窗口标题。旧配置里的 `mouse` 摇杆模式会自动按 `fourWay` 处理。
 - **呼出轮盘快捷键**：映射页的“呼出轮盘”标签，左右摇杆各一张卡片。
-  - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后按功能键执行普通映射，不打开径向菜单。状态保存在 `radial.json` 的 `enabled`。
+  - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后按功能键执行普通映射，不打开径向菜单。只有当前配置里实际设置了至少一个轮盘快捷键时，按住功能键才会呼出轮盘；默认配置等没有设置轮盘快捷键的配置会保留功能键的普通映射，不会弹出空轮盘。状态保存在 `radial.json` 的 `enabled`。
   - **轮盘材质** 可在“浅色磨砂”和“烟熏磨砂”之间切换，保存在 `radial.json` 的 `material`（`light` / `dark`，默认 `light`）；两种材质都去掉了外圈阴影。
   - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。点击方向输入框后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`；留空的方向不触发。还可以为方向起一个显示名称（最多 24 字符）。
   - 按住功能键（Xbox 默认 Start，可在“设置 → 手柄”更改）呼出轮盘，再推动左或右摇杆；**摇杆回到中间时触发并关闭**，只按住功能键不会触发。
@@ -63,6 +63,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
   - **从已安装的软件中选择…**：扫描当前用户和所有用户的开始菜单快捷方式，解析 `.lnk` 的可执行文件目标，并过滤系统组件、卸载程序、安装器等。
   - **浏览…**：用文件对话框选择本机 `.exe`，按文件名绑定。
   - 绑定保存在 `config.json` 的 `rules`（按 exe 名匹配配置）；只在“按软件自动切换配置”开启时生效。这个总开关默认关闭，需要时手动打开。
+  - 未匹配到任何规则的软件（包括游戏）使用固定的 **“默认”** 配置：它会在首次启动时自动创建；从某个专用软件切到游戏后，不会沿用那个软件刚才用过的配置。轮盘快捷键属于当前配置，默认配置里没有设置时功能键不会被轮盘占用。
 
 ### 未实现 / 占位
 
@@ -102,13 +103,13 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.1-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.2-setup.exe`。
 
 说明：
 
 - 如果仓库所在路径包含非 ASCII 字符，GNU `ld` 可能无法处理目标目录。可把 `CARGO_TARGET_DIR` 设为纯 ASCII 路径，例如 `$env:CARGO_TARGET_DIR = 'D:\padmate-rs-target'`；脚本会通过 `cargo metadata` 读取实际 target 目录。
 - 仓库不提交 `.cargo/config.toml`；如需使用 crates.io 镜像或自定义 `target-dir`，请在自己的 `.cargo/config.toml` 中配置。
-- 运行测试：`cargo test --lib`（52 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、磨砂材质、配置规则、数据迁移和桌面集成等）。
+- 运行测试：`cargo test --lib`（55 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、磨砂材质、配置规则、数据迁移和桌面集成等）。
 - `padmate-rs/ui/` 是已构建好的前端产物；其源码在 `app/`（来自上游 padmate 的 `app/` 快照，MIT，已包含本项目的界面改动）。重新构建前端请参考 `app/package.json` 中的脚本，并把 renderer 的输出目录放到 `padmate-rs/ui/`；普通使用者不需要重新构建前端。
 
 ## 项目结构

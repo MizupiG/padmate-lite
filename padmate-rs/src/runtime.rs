@@ -464,33 +464,14 @@ fn run(rt: Arc<Runtime>) {
         let active = !rt.paused.load(Ordering::Relaxed) && !suspended_by_fg;
 
         // ---- profile selection ----
-        // With auto-selection off the current profile stays. At startup (or
-        // after a reload with no current profile yet) remember the last
-        // selected profile; otherwise selection follows Select(): first
-        // enabled matching rule, or the fixed default.
-        let desired: Option<String> = if let Some(id) = forced_id.clone() {
-            profiles.iter().any(|p| p.id == id).then_some(id)
-        } else if cfg.enabled {
-            profile::pick_profile_id(&cfg, &profiles, &fg_path)
-        } else {
-            current_id
-                .clone()
-                .filter(|id| profiles.iter().any(|p| p.id == *id))
-        };
-        let desired = desired.or_else(|| {
-            if let Some(last) = state.get("lastProfile").and_then(|v| v.as_str()) {
-                if profiles.iter().any(|p| p.id == last) {
-                    return Some(last.to_string());
-                }
-            }
-            if profiles.iter().any(|p| p.id == cfg.default_profile) {
-                return Some(cfg.default_profile.clone());
-            }
-            if profiles.iter().any(|p| p.id == "default") {
-                return Some("default".to_string());
-            }
-            None
-        });
+        let desired = desired_profile_id(
+            &cfg,
+            &profiles,
+            &state,
+            current_id.as_deref(),
+            forced_id.as_deref(),
+            &fg_path,
+        );
 
         if let Some(id) = desired {
             if force_reload || current_id.as_deref() != Some(id.as_str()) {
@@ -524,6 +505,13 @@ fn run(rt: Arc<Runtime>) {
                             }
                         }
                         Err(e) => {
+                            // Never keep the previous app's mapping alive when
+                            // the profile selected for the current app cannot
+                            // be loaded.
+                            if let Some(mut old) = engine.take() {
+                                old.reset_session(&mut sink);
+                            }
+                            current_id = None;
                             if let Ok(mut st) = rt.status.lock() {
                                 st.message = format!("读取配置 {id} 失败: {e}");
                             }
@@ -533,6 +521,13 @@ fn run(rt: Arc<Runtime>) {
             }
         } else {
             force_reload = false;
+            // With no usable profile (for example the fixed default was
+            // deleted while auto-switching is on) release held inputs instead
+            // of leaving the previous app's engine running.
+            if let Some(mut old) = engine.take() {
+                old.reset_session(&mut sink);
+            }
+            current_id = None;
             if let Ok(mut st) = rt.status.lock() {
                 st.message = format!("找不到配置文件（数据目录 {}）", data.display());
             }
@@ -601,6 +596,43 @@ fn run(rt: Arc<Runtime>) {
 /// Path used by the settings UI for the active data directory.
 pub fn data_dir() -> PathBuf {
     profile::data_dir()
+}
+
+/// Pick the profile for the current foreground program.
+///
+/// Automatic selection mirrors upstream padmate: an app without a matching
+/// rule gets the fixed `default` profile, never whichever app-specific profile
+/// happened to be active last. A missing default is represented by `None`, so
+/// the caller can stop the engine rather than leak another app's shortcuts.
+/// With automatic selection off, the current (or last manually chosen) profile
+/// is kept as before.
+fn desired_profile_id(
+    cfg: &Config,
+    profiles: &[ProfileEntry],
+    state: &Value,
+    current_id: Option<&str>,
+    forced_id: Option<&str>,
+    fg_path: &str,
+) -> Option<String> {
+    let exists = |id: &str| profiles.iter().any(|p| p.id == id);
+    if let Some(id) = forced_id {
+        return exists(id).then(|| id.to_string());
+    }
+    if cfg.enabled {
+        return profile::pick_profile_id(cfg, profiles, fg_path);
+    }
+    if let Some(id) = current_id.filter(|id| exists(id)) {
+        return Some(id.to_string());
+    }
+    if let Some(last) = state.get("lastProfile").and_then(Value::as_str) {
+        if exists(last) {
+            return Some(last.to_string());
+        }
+    }
+    if exists(&cfg.default_profile) {
+        return Some(cfg.default_profile.clone());
+    }
+    exists("default").then(|| "default".to_string())
 }
 
 #[cfg(test)]
@@ -700,5 +732,75 @@ mod tests {
         assert_eq!(recent.len(), 12);
         assert_eq!(recent[0].exe, "App13.exe");
         assert_eq!(recent[11].exe, "App2.exe");
+    }
+
+    #[test]
+    fn auto_selection_uses_default_for_unmatched_apps_not_last_profile() {
+        let profile = |id: &str| ProfileEntry {
+            id: id.to_string(),
+            path: PathBuf::from(format!("{id}.json")),
+            name: id.to_string(),
+        };
+        let profiles = vec![profile("1"), profile("default")];
+        let cfg = Config::from_value(&json!({
+            "enabled": true,
+            "rules": [{"exe": "UDMPaintPRO.exe", "profile": "1"}]
+        }));
+        let state = json!({"lastProfile": "1", "lastProfileSet": true});
+
+        assert_eq!(
+            desired_profile_id(
+                &cfg,
+                &profiles,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Apps\UDMPaintPRO.exe",
+            )
+            .as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            desired_profile_id(
+                &cfg,
+                &profiles,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Games\my-game.exe",
+            )
+            .as_deref(),
+            Some("default")
+        );
+
+        // If the default profile is unavailable, do not fall back to the
+        // profile for the paint app; the caller sees None and stops the engine.
+        let only_one = vec![profile("1")];
+        assert_eq!(
+            desired_profile_id(
+                &cfg,
+                &only_one,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Games\my-game.exe",
+            ),
+            None
+        );
+
+        // Auto-selection off keeps the current profile across apps.
+        let off = Config::from_value(&json!({"enabled": false}));
+        assert_eq!(
+            desired_profile_id(
+                &off,
+                &profiles,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Games\my-game.exe",
+            )
+            .as_deref(),
+            Some("1")
+        );
     }
 }

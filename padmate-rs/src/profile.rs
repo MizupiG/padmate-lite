@@ -810,6 +810,23 @@ fn ensure_default_config(dir: &Path) {
     let _ = std::fs::write(&path, "{\n  \"enabled\": false\n}\n");
 }
 
+const DEFAULT_PROFILE_JSON: &str = "{\n  \"schemaVersion\": 1,\n  \"name\": \"默认\",\n  \"layers\": {\n    \"base\": {}\n  }\n}\n";
+
+/// padmate's fixed `default` profile, used for apps that no rule selects.
+/// The upstream app creates it on first run; without it an auto-switching
+/// profile can only fall back to whatever profile happened to be active last,
+/// leaking that app's shortcuts into unrelated apps and games.
+fn ensure_default_profile(dir: &Path) -> std::io::Result<()> {
+    let path = dir.join("profiles").join("default").join("profile.json");
+    if path.is_file() || dir.join("bundled.json").is_file() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, DEFAULT_PROFILE_JSON)
+}
+
 /// Prepare `dir` as the user data dir: on first use, copy the user data from
 /// padmate's shared `%APPDATA%\padmate` folder, then make sure config.json
 /// exists. Browser cache and logs are deliberately not copied; the language
@@ -837,6 +854,7 @@ fn prepare_data_dir_with_legacy(dir: &Path, legacy: Option<&Path>) {
         }
     }
     ensure_default_config(dir);
+    let _ = ensure_default_profile(dir);
 }
 
 /// The lite app keeps its own data beside the executable, so cleaning or
@@ -847,6 +865,7 @@ pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("PADMATE_DATA_DIR") {
         let dir = PathBuf::from(d);
         ensure_default_config(&dir);
+        let _ = ensure_default_profile(&dir);
         return dir;
     }
     static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -868,6 +887,9 @@ pub fn profiles_dir() -> PathBuf {
 }
 
 pub fn list_profiles(data: &Path) -> Vec<ProfileEntry> {
+    // A library that only has profiles for specific apps still needs the
+    // fixed default that unmatched foreground programs select.
+    let _ = ensure_default_profile(data);
     let mut out = Vec::new();
     let dir = data.join("profiles");
     if let Ok(rd) = std::fs::read_dir(&dir) {
@@ -1146,6 +1168,7 @@ mod tests {
             "{\"enabled\":true}\n"
         );
         assert!(target.join("profiles/1/profile.json").is_file());
+        assert!(target.join("profiles/default/profile.json").is_file());
         assert!(target.join("macros/a.js").is_file());
         assert!(target.join("language.json").is_file());
         assert!(!target.join("webview").exists());
@@ -1176,6 +1199,46 @@ mod tests {
         let cfg = read_config(&target);
         assert!(!cfg.enabled);
         assert!(target.join("config.json").is_file());
+        assert!(target.join("profiles/default/profile.json").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unmatched_apps_get_a_real_default_profile() {
+        let root = temp_data_dir("unmatched");
+        let target = root.join("install");
+        std::fs::create_dir_all(target.join("profiles/1")).unwrap();
+        std::fs::write(target.join("profiles/1/profile.json"), "{\"name\":\"1\"}").unwrap();
+        let cfg = Config::from_value(&json!({
+            "enabled": true,
+            "rules": [{"exe": "UDMPaintPRO.exe", "profile": "1"}]
+        }));
+
+        prepare_data_dir_with_legacy(&target, None);
+        let profiles = list_profiles(&target);
+
+        assert!(profiles.iter().any(|p| p.id == "default"));
+        assert_eq!(
+            pick_profile_id(&cfg, &profiles, r"D:\Apps\UDMPaintPRO.exe").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            pick_profile_id(&cfg, &profiles, r"C:\Games\game.exe").as_deref(),
+            Some("default")
+        );
+        let default = load_json(&target.join("profiles/default/profile.json")).unwrap();
+        assert_eq!(default["schemaVersion"], 1);
+        assert!(default["layers"]["base"].is_object());
+
+        // Never replace a default the user has already customised.
+        std::fs::write(
+            target.join("profiles/default/profile.json"),
+            "{\"name\":\"我的默认\",\"layers\":{\"base\":{}}}",
+        )
+        .unwrap();
+        ensure_default_profile(&target).unwrap();
+        let after = load_json(&target.join("profiles/default/profile.json")).unwrap();
+        assert_eq!(after["name"], "我的默认");
         let _ = std::fs::remove_dir_all(&root);
     }
 

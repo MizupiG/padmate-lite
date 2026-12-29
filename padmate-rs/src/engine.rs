@@ -608,6 +608,19 @@ impl Engine {
         self.wheel_enabled = enabled;
     }
 
+    /// Whether the active profile defines at least one radial shortcut. Empty
+    /// wheel layers (`{block:true}` only) do not count: without them the
+    /// function key has nothing to open and must stay an ordinary mapping.
+    fn has_wheel_shortcuts(&self) -> bool {
+        ["__wheel_ls", "__wheel_rs"].iter().any(|name| {
+            self.profile.layers.get(*name).is_some_and(|layer| {
+                layer.values().any(|binding| {
+                    binding.press.is_some() || binding.tap.is_some() || binding.hold.is_some()
+                })
+            })
+        })
+    }
+
     /// One polling tick. `active` is false while paused, while the settings
     /// window is in front, or the session is locked: outputs are released and
     /// held controls stay suppressed until they are released and pressed again.
@@ -734,9 +747,11 @@ impl Engine {
         want[6] = trig_on;
         want[7] = trig_on2;
 
-        // The function key is never mapped itself. Holding it opens the
-        // radial wheels instead of switching to the old function set.
-        let function_held = if self.wheel_enabled {
+        // The function key opens the radial wheels only when this profile
+        // actually has wheel shortcuts. With the global switch left on, a
+        // profile/game that never configured a wheel must keep Start as an
+        // ordinary control instead of swallowing it into an empty HUD.
+        let function_held = if self.wheel_enabled && self.has_wheel_shortcuts() {
             match self.profile.function_idx.and_then(|i| CONTROLS.get(i)) {
                 Some(_) => {
                     let idx = self.profile.function_idx.unwrap();
@@ -1356,6 +1371,35 @@ mod tests {
             "turning the wheel back on restores the radial shortcut"
         );
         assert!(!s.events.iter().any(|(key, _)| *key == 0x43));
+    }
+
+    #[test]
+    fn function_key_stays_mapped_when_profile_has_no_wheel_shortcuts() {
+        let p = json!({
+            "layers": {"base": {
+                "start": {"press": {"type": "keys", "keys": "T", "mode": "tap"}},
+                "ls.up": {"press": {"type": "keys", "keys": "W", "mode": "tap"}}
+            }}
+        });
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+
+        // The global radial switch defaults to on, but this profile has no
+        // wheel shortcuts: Start must keep its normal mapping and not open an
+        // empty menu.
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 0, true);
+        assert_eq!(s.events, vec![(0x54, true), (0x54, false)]);
+        assert!(!e.wheel_hud_open());
+
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 10, true);
+        assert_eq!(
+            s.events[2..],
+            [(0x57, true), (0x57, false)],
+            "the ordinary stick mapping stays available while Start is held"
+        );
     }
 
     #[test]
