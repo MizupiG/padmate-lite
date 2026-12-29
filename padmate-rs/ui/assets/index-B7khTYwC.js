@@ -1511,12 +1511,11 @@ const zh = {
   service: "映射服务",
   mapping: "映射状态",
   running: "运行中",
-  off: "已关闭",
   paused: "已暂停",
   capturing: "捕获中",
   suspended: "系统暂停",
   globalMapping: "全局映射",
-  globalMappingHint: "总开关。关闭后所有配置都不输出，不响应手柄映射；开启后才生效。保存在 config.json 的 mappingEnabled。",
+  globalMappingHint: "打开后，按软件自动切换时没有匹配到“用于”规则的软件也会使用默认配置并继续输出，不会自动暂停；手动暂停和焦点保护不受影响。保存在 config.json 的 mappingEnabled。",
   pause: "暂停映射",
   resume: "恢复映射",
   release: "释放全部按键",
@@ -1599,12 +1598,11 @@ const en = {
   service: "Mapping service",
   mapping: "Mapping",
   running: "Running",
-  off: "Off",
   paused: "Paused",
   capturing: "Capturing",
   suspended: "System paused",
   globalMapping: "Global mapping",
-  globalMappingHint: "Master switch. When off, no profile sends input and the controller is not mapped. Saved in config.json as mappingEnabled.",
+  globalMappingHint: "When on, programs without a Used-for rule keep mapping with the default profile instead of auto-pausing when per-app switching is enabled. Manual pause and focus protection are unaffected. Saved in config.json as mappingEnabled.",
   pause: "Pause mapping",
   resume: "Resume mapping",
   release: "Release all keys",
@@ -7937,7 +7935,10 @@ function ProfilesPage({
             t("配置文件有错误", "The profile file has errors")
           ] }),
           fixed ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "profile-card-note", children: t("内置初始配置，可编辑按键", "Built-in starting profile; edit its bindings") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "profile-card-note", children: t(
+              "内置初始配置，可编辑按键",
+              "Built-in starting profile; edit its bindings"
+            ) }),
             rules.length > 0 && apps
           ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "profile-card-apps", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "profile-card-label", children: t("用于", "Used in") }),
@@ -8069,8 +8070,8 @@ function ProfilesPage({
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "row-text", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-title", children: t("按软件自动切换配置", "Switch profiles by app") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-hint", children: t(
-                  "开启后，只有当前前台程序匹配到某个配置的“用于”规则时才会映射；未匹配到软件时自动暂停映射，包括游戏。关闭后所有程序都使用当前选中的配置。",
-                  "When on, only a foreground app that matches a profile's Used for rule is mapped; everything else — including games — stays paused. Turn it off to use the selected profile everywhere."
+                  "开启后，前台程序匹配到“用于”规则时使用对应配置；未匹配时使用默认配置并自动暂停映射（包括游戏），除非打开右上角的“全局映射”。关闭后所有程序都使用当前选中的配置。",
+                  "When on, a matching Used for rule selects that profile; otherwise the default profile is used and mapping is automatically paused (games included) unless Global mapping is on. Turn this off to use the selected profile everywhere."
                 ) })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -55428,8 +55429,7 @@ function railPage(page) {
 function StatusPill({ state, t }) {
   const status = state.status;
   if (!status) return null;
-  const mappingOn = mappingEnabled(readConfig(state.config));
-  const key = !mappingOn ? "off" : status.paused ? "paused" : status.capturing ? "capturing" : status.suspended && status.suspended !== "none" ? "suspended" : "running";
+  const key = status.paused ? "paused" : status.capturing ? "capturing" : status.autoPaused ? "paused" : status.suspended && status.suspended !== "none" ? "suspended" : "running";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "status-pill", "data-state": key, role: "status", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "status-dot" }),
     t(key)

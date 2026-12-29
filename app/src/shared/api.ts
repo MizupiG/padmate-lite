@@ -254,6 +254,8 @@ export interface StatusResult {
   dryRun: boolean;
   fakeInput: boolean;
   paused: boolean;
+  /** Auto-paused because the foreground app has no rule and global mapping is off. */
+  autoPaused?: boolean;
   capturing: boolean;
   suspended: string;
   profileId: string;

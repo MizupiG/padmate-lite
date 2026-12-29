@@ -248,16 +248,18 @@ export function switchingEnabled(config: Config | null): boolean {
 }
 
 /**
- * config.mappingEnabled: the persistent master switch beside pause/resume.
- * The schema predates this lite-only member, so it travels through the JSON
- * document untouched and is read/written here. A missing member means off.
+ * config.mappingEnabled: the global-mapping override beside pause/resume.
+ * While per-app switching is enabled, unmatched apps are auto-paused unless
+ * this is on; then they use the default profile. The schema predates this
+ * lite-only member, so it travels through the JSON document untouched and is
+ * read/written here. A missing member means off.
  */
 type LiteConfig = Config & { mappingEnabled?: boolean };
 export function mappingEnabled(config: Config | null): boolean {
   return config !== null && (config as LiteConfig).mappingEnabled === true;
 }
 
-/** config.mappingEnabled: allow any profile to emit input (default off). */
+/** config.mappingEnabled: let unmatched apps keep mapping (default off). */
 export function setMappingEnabled(
   config: Config,
   enabled: boolean,

@@ -28,6 +28,10 @@ pub struct Status {
     pub current_profile: String,
     pub fg_exe: String,
     pub message: String,
+    /// True when automatic app switching is on, the foreground app has no
+    /// matching `Used for` rule, and global mapping is off. The default
+    /// profile is still selected and shown; only output is suspended.
+    pub auto_paused: bool,
 }
 
 /// A foreground executable remembered for the app picker.  Identity only:
@@ -459,11 +463,14 @@ fn run(rt: Arc<Runtime>) {
             || fg_stem == own_stem
             || fg_stem == "lockapp"
             || fg_stem == "logonui";
-        // "enabled" in padmate's config turns foreground auto-selection on or
-        // off; it is not the pause switch. Pausing is the tray's job.
-        // `mappingEnabled` is the separate, persistent master switch shown
-        // beside the pause button; off means no profile may emit input.
-        let active = mapping_active(&cfg, rt.paused.load(Ordering::Relaxed), suspended_by_fg);
+        // `enabled` is per-app automatic profile selection. `mappingEnabled`
+        // is the global-mapping override: when on, an unmatched app keeps
+        // mapping with the default profile instead of being auto-paused.
+        // Turning automatic selection off also opts out of per-app pausing.
+        // Neither is the temporary pause button.
+        let rule_matched = profile::pick_profile_id(&cfg, &profiles, &fg_path).is_some();
+        let auto_paused = is_auto_paused(&cfg, forced_id.is_some(), rule_matched);
+        let active = mapping_active(rt.paused.load(Ordering::Relaxed), suspended_by_fg, auto_paused);
 
         // ---- profile selection ----
         let desired = desired_profile_id(
@@ -531,13 +538,7 @@ fn run(rt: Arc<Runtime>) {
             }
             current_id = None;
             if let Ok(mut st) = rt.status.lock() {
-                st.message = if !cfg.mapping_enabled {
-                    "全局映射已关闭".to_string()
-                } else if cfg.enabled {
-                    "当前软件未匹配到配置，自动暂停映射".to_string()
-                } else {
-                    format!("找不到配置文件（数据目录 {}）", data.display())
-                };
+                st.message = format!("找不到配置文件（数据目录 {}）", data.display());
             }
         }
 
@@ -590,6 +591,7 @@ fn run(rt: Arc<Runtime>) {
                 st.connected = connected;
                 st.fg_exe = fg_name.clone();
                 st.current_profile = current_id.clone().unwrap_or_default();
+                st.auto_paused = auto_paused;
             }
         }
 
@@ -608,9 +610,10 @@ pub fn data_dir() -> PathBuf {
 
 /// Pick the profile for the current foreground program.
 ///
-/// With automatic selection on, only an enabled rule whose profile exists may
-/// select a profile. An unmatched app gets `None`, which pauses mapping
-/// instead of leaking another app's shortcuts or using an unrequested default.
+/// With automatic selection on, a matching rule selects its profile and any
+/// unmatched app falls back to the default profile. Whether that fallback is
+/// allowed to send input is decided separately by `is_auto_paused` (global
+/// mapping on, or a manually forced profile, lifts the automatic pause).
 /// With automatic selection off, the current (or last manually chosen) profile
 /// is kept as before.
 fn desired_profile_id(
@@ -626,7 +629,13 @@ fn desired_profile_id(
         return exists(id).then(|| id.to_string());
     }
     if cfg.enabled {
-        return profile::pick_profile_id(cfg, profiles, fg_path);
+        if let Some(id) = profile::pick_profile_id(cfg, profiles, fg_path) {
+            return Some(id);
+        }
+        if exists(&cfg.default_profile) {
+            return Some(cfg.default_profile.clone());
+        }
+        return exists("default").then(|| "default".to_string());
     }
     if let Some(id) = current_id.filter(|id| exists(id)) {
         return Some(id.to_string());
@@ -642,8 +651,15 @@ fn desired_profile_id(
     exists("default").then(|| "default".to_string())
 }
 
-fn mapping_active(cfg: &Config, paused: bool, suspended_by_fg: bool) -> bool {
-    cfg.mapping_enabled && !paused && !suspended_by_fg
+/// Auto-pause applies only while automatic app switching is on, global mapping
+/// is off, and no rule (nor a manual profile pick) chose a profile for the
+/// current foreground program. The default profile stays selected for display.
+fn is_auto_paused(cfg: &Config, forced: bool, rule_matched: bool) -> bool {
+    cfg.enabled && !cfg.mapping_enabled && !forced && !rule_matched
+}
+
+fn mapping_active(paused: bool, suspended_by_fg: bool, auto_paused: bool) -> bool {
+    !paused && !suspended_by_fg && !auto_paused
 }
 
 #[cfg(test)]
@@ -657,14 +673,25 @@ mod tests {
     }
 
     #[test]
-    fn global_mapping_switch_defaults_off_and_gates_every_output_path() {
+    fn auto_pause_only_applies_without_global_mapping_or_a_matched_rule() {
         let mut cfg = Config::default();
         assert!(!cfg.mapping_enabled);
-        assert!(!mapping_active(&cfg, false, false));
+        assert!(mapping_active(false, false, false));
+        assert!(!mapping_active(true, false, false));
+        assert!(!mapping_active(false, true, false));
+        assert!(!mapping_active(false, false, true));
+
+        cfg.enabled = true;
+        assert!(is_auto_paused(&cfg, false, false));
+        assert!(!is_auto_paused(&cfg, true, false));
+        assert!(!is_auto_paused(&cfg, false, true));
         cfg.mapping_enabled = true;
-        assert!(mapping_active(&cfg, false, false));
-        assert!(!mapping_active(&cfg, true, false));
-        assert!(!mapping_active(&cfg, false, true));
+        assert!(!is_auto_paused(&cfg, false, false));
+        assert!(!is_auto_paused(&cfg, true, false));
+        assert!(!is_auto_paused(&cfg, false, true));
+        cfg.enabled = false;
+        cfg.mapping_enabled = false;
+        assert!(!is_auto_paused(&cfg, false, false));
     }
 
     #[test]
@@ -757,7 +784,7 @@ mod tests {
     }
 
     #[test]
-    fn auto_selection_maps_only_matched_apps_and_pauses_otherwise() {
+    fn unmatched_apps_use_default_and_only_pause_without_global_mapping() {
         let profile = |id: &str| ProfileEntry {
             id: id.to_string(),
             path: PathBuf::from(format!("{id}.json")),
@@ -792,10 +819,12 @@ mod tests {
                 r"C:\Games\my-game.exe",
             )
             .as_deref(),
-            None
+            Some("default")
         );
+        assert!(is_auto_paused(&cfg, false, false));
+        assert!(!is_auto_paused(&cfg, false, true));
 
-        // A game also gets no profile when the paint profile is the only one.
+        // Without a default profile there is nothing safe to fall back to.
         let only_one = vec![profile("1")];
         assert_eq!(
             desired_profile_id(
@@ -809,8 +838,8 @@ mod tests {
             None
         );
 
-        // A rule whose profile was deleted is skipped; it must not fall back
-        // to an existing default while automatic selection is on.
+        // A rule whose profile was deleted is skipped; unmatched apps fall
+        // back to the default profile.
         let default_only = vec![profile("default")];
         assert_eq!(
             desired_profile_id(
@@ -820,9 +849,30 @@ mod tests {
                 Some("1"),
                 None,
                 r"C:\Apps\UDMPaintPRO.exe",
-            ),
-            None
+            )
+            .as_deref(),
+            Some("default")
         );
+
+        // Turning global mapping on lifts the automatic pause for unmatched
+        // apps, while explicitly pausing still stops output.
+        let mut global = cfg.clone();
+        global.mapping_enabled = true;
+        assert_eq!(
+            desired_profile_id(
+                &global,
+                &profiles,
+                &state,
+                Some("1"),
+                None,
+                r"C:\Games\my-game.exe",
+            )
+            .as_deref(),
+            Some("default")
+        );
+        assert!(!is_auto_paused(&global, false, false));
+        assert!(!mapping_active(true, false, false));
+        assert!(!mapping_active(false, true, false));
 
         // Auto-selection off keeps the current profile across apps.
         let off = Config::from_value(&json!({"enabled": false}));

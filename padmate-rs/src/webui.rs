@@ -474,9 +474,9 @@ impl Bridge {
     }
 
     fn status(&self) -> Value {
-        let (connected, profile_id) = {
+        let (connected, profile_id, auto_paused) = {
             let st = self.rt.status.lock().unwrap();
-            (st.connected, st.current_profile.clone())
+            (st.connected, st.current_profile.clone(), st.auto_paused)
         };
         let paused = self.rt.paused.load(Ordering::Relaxed);
         // The original renderer draws the controller workspace only when the
@@ -526,6 +526,7 @@ impl Bridge {
             "dryRun": false,
             "fakeInput": false,
             "paused": paused,
+            "autoPaused": auto_paused,
             "capturing": false,
             "suspended": "",
             "profileId": profile_id,
@@ -805,6 +806,7 @@ struct Host {
     web_data: PathBuf,
     last_conn: Cell<bool>,
     last_paused: Cell<bool>,
+    last_auto_paused: Cell<bool>,
     last_profile: RefCell<String>,
     /// True when the webview was unloaded because the window was minimized,
     /// so restoring the window knows it has to recreate the UI.
@@ -1026,9 +1028,9 @@ impl Host {
             }
         }
         let input_events = self.rt.take_input_events();
-        let (conn, profile) = {
+        let (conn, profile, auto_paused) = {
             let st = self.rt.status.lock().unwrap();
-            (st.connected, st.current_profile.clone())
+            (st.connected, st.current_profile.clone(), st.auto_paused)
         };
         let paused = self.rt.paused.load(Ordering::Relaxed);
         let mut changed = false;
@@ -1038,6 +1040,10 @@ impl Host {
         }
         if paused != self.last_paused.get() {
             self.last_paused.set(paused);
+            changed = true;
+        }
+        if auto_paused != self.last_auto_paused.get() {
+            self.last_auto_paused.set(auto_paused);
             changed = true;
         }
         if profile != *self.last_profile.borrow() {
@@ -1354,6 +1360,7 @@ pub fn run() {
             web_data,
             last_conn: Cell::new(false),
             last_paused: Cell::new(false),
+            last_auto_paused: Cell::new(false),
             last_profile: RefCell::new(String::new()),
             minimized_unloaded: Cell::new(false),
         });

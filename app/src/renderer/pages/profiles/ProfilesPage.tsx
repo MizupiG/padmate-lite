@@ -698,7 +698,10 @@ export function ProfilesPage({
           {fixed ? (
             <>
               <p className="profile-card-note">
-                {t("内置初始配置，可编辑按键", "Built-in starting profile; edit its bindings")}
+                {t(
+                  "内置初始配置，可编辑按键",
+                  "Built-in starting profile; edit its bindings",
+                )}
               </p>
               {/* Older files may bind apps to it by rule; they can go. */}
               {rules.length > 0 && apps}
@@ -857,8 +860,8 @@ export function ProfilesPage({
                     </span>
                     <span className="row-hint">
                       {t(
-                        "开启后，只有当前前台程序匹配到某个配置的“用于”规则时才会映射；未匹配到软件时自动暂停映射，包括游戏。关闭后所有程序都使用当前选中的配置。",
-                        "When on, only a foreground app that matches a profile's Used for rule is mapped; everything else — including games — stays paused. Turn it off to use the selected profile everywhere.",
+                        "开启后，前台程序匹配到“用于”规则时使用对应配置；未匹配时使用默认配置并自动暂停映射（包括游戏），除非打开右上角的“全局映射”。关闭后所有程序都使用当前选中的配置。",
+                        "When on, a matching Used for rule selects that profile; otherwise the default profile is used and mapping is automatically paused (games included) unless Global mapping is on. Turn this off to use the selected profile everywhere.",
                       )}
                     </span>
                   </div>

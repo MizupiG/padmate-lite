@@ -6025,10 +6025,6 @@ button:disabled {
 .status-pill[data-state="capturing"] .status-dot {
   background: var(--accent);
 }
-.status-pill[data-state="off"] .status-dot {
-  background: var(--text-4);
-}
-
 .page-content {
   position: relative;
   flex: 1;
@@ -6278,7 +6274,6 @@ button:disabled {
     background: Mark;
   }
   .status-dot,
-  .status-pill[data-state="off"] .status-dot,
   .status-pill[data-state="paused"] .status-dot,
   .status-pill[data-state="suspended"] .status-dot,
   .status-pill[data-state="capturing"] .status-dot,

@@ -85,13 +85,12 @@ function railPage(page: Page): Page {
 function StatusPill({ state, t }: { state: ShellState; t: Translate }) {
   const status = state.status;
   if (!status) return null;
-  const mappingOn = mappingEnabled(readConfig(state.config));
-  const key = !mappingOn
-    ? "off"
-    : status.paused
-      ? "paused"
-      : status.capturing
-        ? "capturing"
+  const key = status.paused
+    ? "paused"
+    : status.capturing
+      ? "capturing"
+      : status.autoPaused
+        ? "paused"
         : status.suspended && status.suspended !== "none"
           ? "suspended"
           : "running";
@@ -122,8 +121,10 @@ function PauseButton({ state, t }: { state: ShellState; t: Translate }) {
 }
 
 /**
- * The persistent master switch beside the temporary pause button. It is not
- * the profile auto-switching switch ("enabled") and not the tray pause.
+ * The global-mapping override beside the temporary pause button. When on,
+ * unmatched programs keep mapping with the default profile instead of being
+ * automatically paused. It is not the profile auto-switching switch ("enabled")
+ * and not the tray pause.
  */
 function GlobalMappingSwitch({
   state,

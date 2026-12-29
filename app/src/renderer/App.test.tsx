@@ -290,7 +290,7 @@ describe("desktop workspace", () => {
     const global = await screen.findByRole("switch", { name: "全局映射" });
     await waitFor(() => expect(global.hasAttribute("disabled")).toBe(false));
     expect(global.getAttribute("aria-checked")).toBe("false");
-    expect(document.querySelector(".status-pill")?.textContent).toBe("已关闭");
+    expect(document.querySelector(".status-pill")?.textContent).toBe("运行中");
 
     await user.click(global);
     await waitFor(() =>
@@ -304,6 +304,14 @@ describe("desktop workspace", () => {
     expect(JSON.parse(saved).mappingEnabled).toBe(true);
     expect(api.pause).not.toHaveBeenCalled();
     expect(document.querySelector(".status-pill")?.textContent).toBe("运行中");
+  });
+
+  it("shows paused when the daemon auto-pauses an unmatched app", async () => {
+    setup({ snapshot: { ...status, autoPaused: true } });
+    await screen.findByRole("group", { name: /Test controller/ });
+    const pill = document.querySelector(".status-pill");
+    expect(pill?.textContent).toBe("已暂停");
+    expect(pill?.getAttribute("data-state")).toBe("paused");
   });
 });
 

@@ -210,7 +210,7 @@ describe("forced colors (Windows high contrast)", () => {
 
   it("gives the status dots a color in every state that has its own", () => {
     const shell = forcedSelectors("shell.css");
-    for (const state of ["off", "paused", "suspended", "capturing"])
+    for (const state of ["paused", "suspended", "capturing"])
       expect(shell).toContain(
         `.status-pill[data-state="${state}"] .status-dot`,
       );
