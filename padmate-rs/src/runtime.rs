@@ -463,12 +463,23 @@ fn run(rt: Arc<Runtime>) {
             || fg_stem == own_stem
             || fg_stem == "lockapp"
             || fg_stem == "logonui";
+        // Clicking the padmate window itself must not make the active profile
+        // flip to the default (or auto-pause): use the most recent real
+        // foreground program for rule selection while padmate is focused.
+        // Output is still suspended by `suspended_by_fg`; shortcuts are never
+        // typed into padmate's own controls.
+        let recent = if !own_stem.is_empty() && fg_stem == own_stem {
+            rt.recent_apps()
+        } else {
+            Vec::new()
+        };
+        let selector_path = preferred_profile_path(&fg_path, &own_stem, &recent);
         // `enabled` is per-app automatic profile selection. `mappingEnabled`
         // is the global-mapping override: when on, an unmatched app keeps
         // mapping with the default profile instead of being auto-paused.
         // Turning automatic selection off also opts out of per-app pausing.
         // Neither is the temporary pause button.
-        let rule_matched = profile::pick_profile_id(&cfg, &profiles, &fg_path).is_some();
+        let rule_matched = profile::pick_profile_id(&cfg, &profiles, selector_path).is_some();
         let auto_paused = is_auto_paused(&cfg, forced_id.is_some(), rule_matched);
         let active = mapping_active(rt.paused.load(Ordering::Relaxed), suspended_by_fg, auto_paused);
 
@@ -479,7 +490,7 @@ fn run(rt: Arc<Runtime>) {
             &state,
             current_id.as_deref(),
             forced_id.as_deref(),
-            &fg_path,
+            selector_path,
         );
 
         if let Some(id) = desired {
@@ -662,6 +673,25 @@ fn mapping_active(paused: bool, suspended_by_fg: bool, auto_paused: bool) -> boo
     !paused && !suspended_by_fg && !auto_paused
 }
 
+/// A program whose rules decide the profile while padmate itself has focus.
+///
+/// Windows has only one foreground window, so while the user is looking at
+/// padmate we remember the newest non-padmate program instead. This keeps the
+/// profile card on the app the user came from until they actually switch to
+/// another program; focus protection still blocks all output while padmate is
+/// in front.
+fn preferred_profile_path<'a>(
+    fg_path: &'a str,
+    own_stem: &str,
+    recent: &'a [RecentApp],
+) -> &'a str {
+    if !own_stem.is_empty() && profile::exe_stem(fg_path) == own_stem {
+        recent.first().map(|a| a.path.as_str()).unwrap_or(fg_path)
+    } else {
+        fg_path
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -692,6 +722,35 @@ mod tests {
         cfg.enabled = false;
         cfg.mapping_enabled = false;
         assert!(!is_auto_paused(&cfg, false, false));
+    }
+
+    #[test]
+    fn padmate_foreground_uses_the_last_real_program_for_profile_selection() {
+        assert_eq!(
+            preferred_profile_path(
+                r"C:\Programs\padmate-lite\padmate-lite.exe",
+                "padmate-lite",
+                &[]
+            ),
+            r"C:\Programs\padmate-lite\padmate-lite.exe"
+        );
+        let recent = [RecentApp {
+            exe: "UDMPaintPRO.exe".to_string(),
+            path: r"C:\Apps\UDMPaintPRO.exe".to_string(),
+            elevated: false,
+        }];
+        assert_eq!(
+            preferred_profile_path(
+                r"C:\Programs\padmate-lite\padmate-lite.exe",
+                "padmate-lite",
+                &recent
+            ),
+            r"C:\Apps\UDMPaintPRO.exe"
+        );
+        assert_eq!(
+            preferred_profile_path(r"C:\Games\my-game.exe", "padmate-lite", &recent),
+            r"C:\Games\my-game.exe"
+        );
     }
 
     #[test]
