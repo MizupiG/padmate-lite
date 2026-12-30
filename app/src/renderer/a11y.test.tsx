@@ -571,7 +571,7 @@ describe("dialogs of the profiles page", () => {
         { severity: "info", code: "name", message: "名称取自文件名" },
       ],
     });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await dialogNamed(/已从 AntiMicroX 导入/);
     await clean("amgp report");
   });
@@ -583,7 +583,7 @@ describe("dialogs of the profiles page", () => {
       name: "Photo",
       token: "t1",
     });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await dialogNamed(/Photo/);
     await clean("import clash");
   });
@@ -597,7 +597,7 @@ describe("dialogs of the profiles page", () => {
         { file: "旧脚本.ts", existing: "旧脚本 2.ts", replaceable: false },
       ],
     });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await screen.findByRole("dialog");
     await clean("import scripts");
   });

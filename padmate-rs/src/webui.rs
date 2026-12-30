@@ -12,6 +12,7 @@
 //! would eventually do but immediately.
 
 use crate::apps;
+use crate::importer;
 use crate::profile;
 use crate::radial::RadialHud;
 use crate::runtime::{self, Runtime};
@@ -431,6 +432,7 @@ impl Bridge {
                 let to = arg_str(args, 1, "to")?;
                 self.copy_profile(&from, &to)
             }
+            "importProfile" => self.import_profile(),
             "validateProfile" => {
                 let text = arg_str(args, 0, "text")?;
                 match serde_json::from_str::<Value>(&text) {
@@ -873,6 +875,53 @@ impl Bridge {
         self.rt.request_reload();
         self.push_event("profile.changed", json!({"kind": "saved"}));
         Ok(json!({"id": to}))
+    }
+
+    /// Import an original padmate export into the fixed default profile.
+    /// The renderer only asks for this operation; it never sees a path.
+    fn import_profile(&self) -> Result<Value, RpcError> {
+        let owner = self.hwnd.load(Ordering::SeqCst) as HWND;
+        let path = match importer::pick_import_file(owner) {
+            Ok(Some(path)) => path,
+            Ok(None) => return Ok(json!({"canceled": true})),
+            Err(message) => return Err(RpcError::new(-32603, message)),
+        };
+        let profile = importer::read_profile_file(&path)
+            .map_err(|message| RpcError::new(-32602, message))?;
+        let prompt = wide(
+            "导入后会替换当前的默认配置（默认配置里的原有快捷键会被覆盖）。继续导入吗？",
+        );
+        let title = wide("导入原版配置");
+        let answer = unsafe {
+            MessageBoxW(
+                owner,
+                prompt.as_ptr(),
+                title.as_ptr(),
+                MB_OKCANCEL | MB_ICONQUESTION,
+            )
+        };
+        if answer != IDOK {
+            return Ok(json!({"canceled": true}));
+        }
+        let name = profile
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("默认")
+            .to_string();
+        let text = importer::write_default_profile(&self.data, &profile)
+            .map_err(|message| RpcError::new(-32603, message))?;
+        let revision = rev_of(text.as_bytes());
+        self.rt.request_reload();
+        self.push_event(
+            "profile.changed",
+            json!({"kind": "saved", "revision": revision}),
+        );
+        Ok(json!({
+            "id": "default",
+            "name": name,
+            "revision": revision,
+            "applied": true,
+        }))
     }
 
     fn language_path(&self) -> PathBuf {

@@ -238,9 +238,9 @@ mod tests {
 
     #[test]
     fn parses_a_github_release() {
-        let body = r#"{"tag_name":"v0.2.7","html_url":"https://github.com/MizupiG/padmate-lite/releases/tag/v0.2.7","draft":false,"prerelease":false}"#;
+        let body = r#"{"tag_name":"v9.9.9","html_url":"https://github.com/MizupiG/padmate-lite/releases/tag/v9.9.9","draft":false,"prerelease":false}"#;
         let result = parse_release(body).unwrap();
-        assert_eq!(result.latest, "0.2.7");
+        assert_eq!(result.latest, "9.9.9");
         assert!(result.available);
     }
 

@@ -69,7 +69,7 @@ test("导入… takes an AntiMicroX .amgp, lists what did not come over whole, a
     // eight-way d-pad of set 2 is approximated; set 2 becomes a layer.
     await rail("配置").click();
     await choose(join(testdata, "dpad-modes.amgp"));
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     const report = p.getByRole("dialog", {
       name: "已从 AntiMicroX 导入「dpad-modes」",
     });
@@ -119,7 +119,7 @@ test("导入… takes an AntiMicroX .amgp, lists what did not come over whole, a
     // The same file again is a second profile with a numbered name.
     await rail("配置").click();
     await choose(join(testdata, "dpad-modes.amgp"));
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     const again = p.getByRole("dialog", {
       name: "已从 AntiMicroX 导入「dpad-modes 2」",
     });
@@ -137,7 +137,7 @@ test("导入… takes an AntiMicroX .amgp, lists what did not come over whole, a
     await copyFile(join(testdata, "nintendo.amgp"), old);
     await rail("配置").click();
     await choose(old);
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     const xml = p.getByRole("dialog", {
       name: "已从 AntiMicroX 导入「old」",
     });
@@ -157,7 +157,7 @@ test("导入… takes an AntiMicroX .amgp, lists what did not come over whole, a
     );
     await rail("配置").click();
     await choose(raw);
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     await expect(p.locator(".shell-notice[role=alert]")).toContainText(
       "这是原始摇杆的配置，只能导入游戏手柄的配置",
     );

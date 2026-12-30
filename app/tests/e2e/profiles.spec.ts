@@ -816,7 +816,7 @@ test("导出 and 导入 back up one profile with its scripts; saved versions sta
     // 导入… of a file whose name a profile has asks first: 另存为 adds a
     // new profile with every file of the backup.
     await choose(exported);
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     const clash = p.getByRole("dialog", {
       name: "已有名为「E2E paint」的配置",
     });
@@ -870,7 +870,7 @@ test("导出 and 导入 back up one profile with its scripts; saved versions sta
     const changed = "export default () => {};\n// v2\n";
     await writeFile(join(library, "画笔.ts"), changed);
     await rail("配置").click();
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     await expect(clash).toBeVisible();
     await clash.getByRole("button", { name: "替换", exact: true }).click();
     await expect(clash).toHaveCount(0);
@@ -910,7 +910,7 @@ test("导出 and 导入 back up one profile with its scripts; saved versions sta
     const bogus = join(backup, "bogus.padmate");
     await writeFile(bogus, "not a zip");
     await choose(bogus);
-    await p.getByRole("button", { name: "导入…", exact: true }).click();
+    await p.getByRole("button", { name: "导入原版配置…", exact: true }).click();
     await expect(p.locator(".shell-notice[role=alert]")).toContainText(
       "不是 padmate 配置文件，或文件已损坏",
     );

@@ -2,6 +2,7 @@ pub mod apps;
 pub mod controller_view;
 pub mod engine;
 pub mod input;
+pub mod importer;
 pub mod keys;
 pub mod output;
 pub mod profile;

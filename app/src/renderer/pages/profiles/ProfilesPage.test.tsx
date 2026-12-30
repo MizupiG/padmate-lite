@@ -1949,7 +1949,7 @@ describe("export and import", () => {
   it("imports a file as a new profile and points at its card", async () => {
     const { api, daemon } = await setup({ config: baseConfig });
     daemon.nextFile = { name: "Ink" };
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await waitFor(() => expect(pill()?.textContent).toContain("已导入「Ink」"));
     expect(api.importProfile).toHaveBeenCalledExactlyOnceWith(undefined);
     await waitFor(() =>
@@ -1960,7 +1960,7 @@ describe("export and import", () => {
 
   it("does nothing when the open dialog is canceled", async () => {
     const { api, store } = await setup({ config: baseConfig });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await waitFor(() => expect(api.importProfile).toHaveBeenCalledOnce());
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(store.getState().error).toBe("");
@@ -1969,7 +1969,7 @@ describe("export and import", () => {
   it("saves a clashing file under a new name", async () => {
     const { api, daemon, user } = await setup({ config: baseConfig });
     daemon.nextFile = { name: "Paint" };
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已有名为「Paint」的配置",
     });
@@ -2002,7 +2002,7 @@ describe("export and import", () => {
   it("replaces the clashing profile after saving its edits", async () => {
     const { api, daemon, saveEdits } = await setup({ config: baseConfig });
     daemon.nextFile = { name: "PAINT" };
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已有名为「Paint」的配置",
     });
@@ -2022,7 +2022,7 @@ describe("export and import", () => {
   it("replaces the fixed default under its own name", async () => {
     const { api, daemon } = await setup({ config: baseConfig });
     daemon.nextFile = { name: "Default" };
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已有名为「默认」的配置",
     });
@@ -2059,7 +2059,7 @@ describe("export and import", () => {
         scripts: [clash],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const dialog = await screen.findByRole("dialog", {
         name: "已有脚本「画笔」，内容不同",
       });
@@ -2094,7 +2094,7 @@ describe("export and import", () => {
         ],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const dialog = await screen.findByRole("dialog", {
         name: "已有 2 个同名脚本，内容不同",
       });
@@ -2117,7 +2117,7 @@ describe("export and import", () => {
     it("asks after the profile's name clash, and imports nothing when canceled", async () => {
       const { api, daemon } = await setup({ config: baseConfig });
       daemon.nextFile = { name: "Paint" };
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const names = await screen.findByRole("dialog", {
         name: "已有名为「Paint」的配置",
       });
@@ -2147,7 +2147,7 @@ describe("export and import", () => {
         scripts: [{ ...clash, existing: "画笔.js", replaceable: false }],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const dialog = await screen.findByRole("dialog", {
         name: "已有脚本「画笔」，内容不同",
       });
@@ -2175,7 +2175,7 @@ describe("export and import", () => {
         ],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const dialog = await screen.findByRole("dialog", {
         name: "已有 2 个同名脚本，内容不同",
       });
@@ -2194,7 +2194,7 @@ describe("export and import", () => {
         scripts: [clash],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+      fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
       const dialog = await screen.findByRole("dialog", {
         name: "已有脚本「画笔」，内容不同",
       });
@@ -2219,7 +2219,9 @@ describe("export and import", () => {
         scripts: [clash],
         token,
       });
-      fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Import original config…" }),
+      );
       const dialog = await screen.findByRole("dialog", {
         name: "A script “画笔” exists with other contents",
       });
@@ -2245,7 +2247,7 @@ describe("export and import", () => {
   it("explains a file it waited too long for, in the dialog", async () => {
     const { api, daemon, store } = await setup({ config: baseConfig });
     daemon.nextFile = { name: "Paint" };
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", { name: /已有名为/ });
     api.importProfile.mockRejectedValueOnce({
       message: "Choose the file again",
@@ -2265,7 +2267,7 @@ describe("export and import", () => {
       code: -32020,
       data: { reason: "format" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await waitFor(() =>
       expect(store.getState().error).toBe(
         "不是 padmate 配置文件，或文件已损坏",
@@ -2282,7 +2284,9 @@ describe("export and import", () => {
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeTruthy();
     fireEvent.click(document.body);
     daemon.nextFile = { name: "Paint" };
-    fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import original config…" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "A profile named “Paint” exists",
     });
@@ -2614,7 +2618,7 @@ describe("importing an AntiMicroX profile", () => {
     api.importProfile.mockResolvedValueOnce(
       imported([info, dropped, approximate, droppedFile]),
     );
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已从 AntiMicroX 导入「Ink」",
     });
@@ -2657,7 +2661,7 @@ describe("importing an AntiMicroX profile", () => {
   it("opens the profile only with the button; Esc and the close button leave it where it is", async () => {
     const { api, editKeys } = await setup({ config: baseConfig });
     api.importProfile.mockResolvedValueOnce(imported([dropped]));
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已从 AntiMicroX 导入「Ink」",
     });
@@ -2670,7 +2674,7 @@ describe("importing an AntiMicroX profile", () => {
     expect(editKeys).not.toHaveBeenCalled();
     expect(pill()?.textContent).toContain("已导入「Ink」");
     api.importProfile.mockResolvedValueOnce(imported([dropped]));
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "关闭导入报告" }),
     );
@@ -2685,7 +2689,7 @@ describe("importing an AntiMicroX profile", () => {
     api.importProfile.mockResolvedValueOnce(
       imported([dropped, approximate, info]),
     );
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已从 AntiMicroX 导入「Ink」",
     });
@@ -2699,7 +2703,7 @@ describe("importing an AntiMicroX profile", () => {
   it("shows only the groups that have lines", async () => {
     const { api } = await setup({ config: baseConfig });
     api.importProfile.mockResolvedValueOnce(imported([info]));
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     const dialog = await screen.findByRole("dialog", {
       name: "已从 AntiMicroX 导入「Ink」",
     });
@@ -2713,7 +2717,7 @@ describe("importing an AntiMicroX profile", () => {
   it("opens a profile that came over whole at once, with a line in the pill", async () => {
     const { api, editKeys } = await setup({ config: baseConfig });
     api.importProfile.mockResolvedValueOnce(imported([]));
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await waitFor(() =>
       expect(editKeys).toHaveBeenCalledExactlyOnceWith("ink"),
     );
@@ -2728,7 +2732,7 @@ describe("importing an AntiMicroX profile", () => {
       code: -32024,
       data: { reason: "joystick" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入原版配置…" }));
     await waitFor(() =>
       expect(store.getState().error).toBe(
         "这是原始摇杆的配置，只能导入游戏手柄的配置",
@@ -2746,7 +2750,9 @@ describe("importing an AntiMicroX profile", () => {
     api.importProfile.mockResolvedValueOnce(
       imported([dropped, approximate, info]),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import original config…" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Imported “Ink” from AntiMicroX",
     });

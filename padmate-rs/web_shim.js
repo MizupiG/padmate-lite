@@ -412,7 +412,7 @@
     validateProfile: (text) => call("validateProfile", [text]),
     resolveProfile: (id) => call("resolveProfile", [id]),
     exportProfile: () => Promise.resolve({ canceled: true }),
-    importProfile: () => Promise.resolve({ canceled: true }),
+    importProfile: (options) => call("importProfile", [options ?? null]),
     getLanguage: () => call("getLanguage", []),
     setLanguage: (language) => call("setLanguage", [language]),
     getRadial: () => call("getRadial", []),

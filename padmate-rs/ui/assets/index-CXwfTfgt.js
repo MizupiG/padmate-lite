@@ -8101,10 +8101,14 @@ function ProfilesPage({
                           type: "button",
                           className: "btn",
                           disabled: importing,
+                          title: t(
+                            "选择原版 padmate 导出的 .padmate（或 profile.json），导入为默认配置",
+                            "Choose a .padmate export (or profile.json) from the original padmate and import it as the default profile"
+                          ),
                           onClick: () => void importFile(),
                           children: [
                             /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "import", size: 14, stroke: 2 }),
-                            t("导入…", "Import…")
+                            t("导入原版配置…", "Import original config…")
                           ]
                         }
                       ),
