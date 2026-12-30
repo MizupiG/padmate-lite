@@ -16,6 +16,7 @@ use crate::profile;
 use crate::radial::RadialHud;
 use crate::runtime::{self, Runtime};
 use crate::startup;
+use crate::update;
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -24,7 +25,7 @@ use std::ffi::c_void;
 use std::fs;
 use std::num::NonZeroIsize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, UNIX_EPOCH};
 
@@ -37,7 +38,8 @@ use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+    Shell_NotifyIconW, ShellExecuteW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+    NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use wry::raw_window_handle::{
@@ -74,6 +76,20 @@ fn rev_of(bytes: &[u8]) -> String {
         h ^= h >> 32;
     }
     format!("{:016x}", h)
+}
+
+/// `UpdateState` in app/src/shared/update.ts. The lite updater is prompt-only:
+/// the available dialog opens the GitHub release page, never downloads.
+fn update_state(phase: &str, dialog: &str, version: &str, error_code: &str) -> Value {
+    json!({
+        "supported": true,
+        "autoCheck": true,
+        "phase": phase,
+        "version": version,
+        "percent": 0,
+        "dialog": dialog,
+        "errorCode": error_code,
+    })
 }
 
 fn file_rev(path: &Path) -> String {
@@ -229,6 +245,11 @@ struct Bridge {
     icons: Mutex<HashMap<String, String>>,
     /// The Start Menu scan, shared by list calls and path lookups.
     installed: Mutex<Option<(Instant, Vec<apps::InstalledApp>)>>,
+    /// Last update state pushed to the window (UpdateState in the renderer).
+    update: Mutex<Value>,
+    update_checking: AtomicBool,
+    update_auto_started: AtomicBool,
+    update_manual: AtomicBool,
 }
 
 impl Bridge {
@@ -240,6 +261,10 @@ impl Bridge {
             hwnd: AtomicIsize::new(0),
             icons: Mutex::new(HashMap::new()),
             installed: Mutex::new(None),
+            update: Mutex::new(update_state("idle", "none", "", "")),
+            update_checking: AtomicBool::new(false),
+            update_auto_started: AtomicBool::new(false),
+            update_manual: AtomicBool::new(false),
         })
     }
 
@@ -267,7 +292,70 @@ impl Bridge {
         }
     }
 
-    fn handle(&self, body: &str) {
+    fn current_update(&self) -> Value {
+        self.update
+            .lock()
+            .map(|state| state.clone())
+            .unwrap_or_else(|_| update_state("idle", "none", "", ""))
+    }
+
+    fn set_update(&self, state: Value) {
+        if let Ok(mut current) = self.update.lock() {
+            *current = state.clone();
+        }
+        self.push_event("update", state);
+    }
+
+    /// Ask GitHub for the latest release on a worker thread, so neither the
+    /// UI message loop nor the mapping thread waits for the network. Only one
+    /// check runs at a time; a manual click that arrives during the automatic
+    /// start still gets its result dialog.
+    fn begin_update_check(self: &Arc<Self>, manual: bool) {
+        if manual {
+            self.update_manual.store(true, Ordering::SeqCst);
+        }
+        if self.update_checking.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let mut checking = self.current_update();
+        checking["phase"] = json!("checking");
+        checking["dialog"] = json!("none");
+        self.set_update(checking);
+        let bridge = Arc::clone(self);
+        std::thread::spawn(move || {
+            let manual = bridge.update_manual.swap(false, Ordering::SeqCst);
+            let next = match update::check_latest() {
+                Ok(result) if result.available => {
+                    update_state("available", "available", &result.latest, "")
+                }
+                Ok(_) if manual => update_state("idle", "upToDate", "", ""),
+                Ok(_) => update_state("idle", "none", "", ""),
+                Err(_) if manual => {
+                    update_state("idle", "checkFailed", "", "ERR_UPDATE_CHECK")
+                }
+                Err(_) => update_state("idle", "none", "", ""),
+            };
+            bridge.update_checking.store(false, Ordering::SeqCst);
+            bridge.set_update(next);
+        });
+    }
+
+    fn open_release_page(&self) {
+        let operation = wide("open");
+        let url = wide(update::RELEASES_PAGE);
+        unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                operation.as_ptr(),
+                url.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            );
+        }
+    }
+
+    fn handle(self: &Arc<Self>, body: &str) {
         let Ok(v) = serde_json::from_str::<Value>(body) else {
             return;
         };
@@ -282,7 +370,7 @@ impl Bridge {
         self.push_raw(msg.to_string());
     }
 
-    fn dispatch(&self, method: &str, args: &[Value]) -> Result<Value, RpcError> {
+    fn dispatch(self: &Arc<Self>, method: &str, args: &[Value]) -> Result<Value, RpcError> {
         match method {
             "getConnection" => Ok(self.connection()),
             "getStatus" => Ok(self.status()),
@@ -395,6 +483,44 @@ impl Bridge {
                 })?;
                 crate::startup::set(enabled)
                     .map_err(|code| RpcError::new(-32603, format!("修改开机自启动失败（错误 {code}）")))
+            }
+            "getUpdateState" => {
+                if !self.update_auto_started.swap(true, Ordering::SeqCst) {
+                    self.begin_update_check(false);
+                }
+                Ok(self.current_update())
+            }
+            "checkForUpdate" => {
+                self.begin_update_check(true);
+                Ok(self.current_update())
+            }
+            "dismissUpdate" => {
+                let choice = args.first().and_then(Value::as_str).unwrap_or("later");
+                let mut state = self.current_update();
+                let dialog = state
+                    .get("dialog")
+                    .and_then(Value::as_str)
+                    .unwrap_or("none")
+                    .to_string();
+                if matches!(dialog.as_str(), "available" | "upToDate" | "checkFailed") {
+                    state["dialog"] = json!("none");
+                    if dialog != "available" || choice == "skip" {
+                        state["phase"] = json!("idle");
+                    }
+                    self.set_update(state.clone());
+                }
+                Ok(state)
+            }
+            "setAutoUpdate" => {
+                let enabled = args.first().and_then(Value::as_bool).unwrap_or(true);
+                let mut state = self.current_update();
+                state["autoCheck"] = json!(enabled);
+                self.set_update(state.clone());
+                Ok(state)
+            }
+            "openManualDownload" => {
+                self.open_release_page();
+                Ok(Value::Null)
             }
             "getRecentApps" => Ok(json!(self.rt.recent_apps())),
             "listInstalledApps" => Ok(json!(self.list_installed())),

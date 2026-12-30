@@ -91,30 +91,26 @@ export function UpdateDialogs({
       body = (
         <p className="dialog-text">
           {t(
-            `padmate ${version} 可以更新了。`,
-            `padmate ${version} is ready to download.`,
+            `发现新版本 padmate ${version}。点击“查看发布页”会打开 GitHub，由你手动下载安装；padmate lite 不会自动下载或重启。`,
+            `padmate ${version} is available. “View release page” opens GitHub so you can download it yourself; padmate lite never downloads or restarts automatically.`,
           )}
         </p>
       );
       footer = (
         <>
           <span className="spacer" />
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => run(api.dismissUpdate("skip"))}
-          >
-            {t("跳过这个版本", "Skip this version")}
-          </button>
           <button ref={first} type="button" className="btn" onClick={later}>
             {t("以后再说", "Later")}
           </button>
           <button
             type="button"
             className="btn-primary"
-            onClick={() => run(api.downloadUpdate())}
+            onClick={() => {
+              run(api.openManualDownload());
+              run(api.dismissUpdate("later"));
+            }}
           >
-            {t("下载", "Download")}
+            {t("查看发布页", "View release page")}
           </button>
         </>
       );

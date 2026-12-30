@@ -21,12 +21,12 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 **与 padmate lite 共存：** 不要同时运行 padmate 和 padmate lite，否则两边都会发送按键。请先退出其中一个。
 
-**与上游的差别：** 目前只支持 XInput 手柄、单手柄；脚本执行、脚本/宏管理、更新检查、延迟测试、overlay、多手柄、震动/LED 等尚未实现。需要这些功能时，请使用[原版 padmate](https://github.com/wdcyxxycdw/padmate)。
+**与上游的差别：** 目前只支持 XInput 手柄、单手柄；脚本执行、脚本/宏管理、自动下载并安装更新、延迟测试、overlay、多手柄、震动/LED 等尚未实现。需要这些功能时，请使用[原版 padmate](https://github.com/wdcyxxycdw/padmate)。
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.6-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.6-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.6-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.8-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.8-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.8-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -50,6 +50,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 - **按键映射**：键盘组合键、鼠标事件、`press` / `tap` / `hold`、层、`block`、`functionSet`；摇杆支持 standard / eightWay / fourWay / fourWayDiagonal / knob 五种模式，带死区、饱和、斜向、滞回。开启“按软件自动切换配置”时按“用于”规则选择配置，未匹配时使用默认配置（全局映射关闭则自动暂停）；不读取窗口标题。旧配置里的 `mouse` 摇杆模式会自动按 `fourWay` 处理。
 - **全局映射开关（默认关闭）**：映射页右上角、“运行中/已暂停”和暂停按钮旁边有一个“全局映射”开关，保存在 `config.json` 的 `mappingEnabled`。它只在“按软件自动切换配置”开启时起作用：关闭时，没有匹配到“用于”规则的软件会显示默认配置并自动暂停映射（状态显示“已暂停”，不输出按键）；打开后，未匹配的软件也用默认配置继续映射，不再自动暂停。匹配到规则的软件始终使用对应配置。手动“暂停映射”按钮和系统焦点保护仍然生效；关闭“按软件自动切换配置”后所有软件使用当前选中的配置。新安装或旧配置没有 `mappingEnabled` 时一律从关闭开始。
+- **只提示更新**：打开主界面时在后台查询 GitHub 的最新 Release；有新版本时弹出提示，可以选“以后再说”或“查看发布页”（在浏览器里打开发布页，由你手动下载安装）。设置 → 关于 里也有“检查更新”。自动检查失败不会打扰，手动检查失败会提示；**不会自动下载、安装或重启**，装新版本仍需手动运行 setup。检查使用系统 WinHTTP 设置，若网络需要代理自动认证，可能检查失败。
 - **呼出轮盘快捷键**：映射页的“呼出轮盘”标签，左右摇杆各一张卡片。
   - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后按功能键执行普通映射，不打开径向菜单。开启时按住功能键就会呼出轮盘；即使当前配置里还没填任何轮盘快捷键，也会显示一个空的轮盘（未设置的方向不触发，也不会回退到摇杆平时映射），方便先看到菜单再填写快捷键。状态保存在 `radial.json` 的 `enabled`。
   - **轮盘材质** 可在“浅色磨砂”和“烟熏磨砂”之间切换，保存在 `radial.json` 的 `material`（`light` / `dark`，默认 `light`）；两种材质都去掉了外圈阴影。
@@ -70,7 +71,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 ### 未实现 / 占位
 
 - 脚本执行、脚本/宏管理（`script` 动作保留但不执行；脚本页是空壳）。
-- 更新检查/下载、延迟测试、overlay 开关、配置修复/备份导出、快捷提示单导出。
+- 自动下载/安装更新（目前只有新版本提示和打开发布页）、延迟测试、overlay 开关、配置修复/备份导出、快捷提示单导出。
 - SDL 多手柄、震动、LED、原始输入监视、Joy-Con 2、DualSense/DualShock/Switch 支持。
 - 日志页已删除（日志入口不再显示）。
 
@@ -105,13 +106,13 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.6-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.8-setup.exe`。
 
 说明：
 
 - 如果仓库所在路径包含非 ASCII 字符，GNU `ld` 可能无法处理目标目录。可把 `CARGO_TARGET_DIR` 设为纯 ASCII 路径，例如 `$env:CARGO_TARGET_DIR = 'D:\padmate-rs-target'`；脚本会通过 `cargo metadata` 读取实际 target 目录。
 - 仓库不提交 `.cargo/config.toml`；如需使用 crates.io 镜像或自定义 `target-dir`，请在自己的 `.cargo/config.toml` 中配置。
-- 运行测试：`cargo test --lib`（57 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、磨砂材质、配置规则、数据迁移和桌面集成等）。
+- 运行测试：`cargo test --lib`（60 项，覆盖键位解析、映射引擎、层/块、摇杆模式、轮盘、磨砂材质、配置规则、数据迁移和桌面集成等）。
 - `padmate-rs/ui/` 是已构建好的前端产物；其源码在 `app/`（来自上游 padmate 的 `app/` 快照，MIT，已包含本项目的界面改动）。重新构建前端请参考 `app/package.json` 中的脚本，并把 renderer 的输出目录放到 `padmate-rs/ui/`；普通使用者不需要重新构建前端。
 
 ## 项目结构

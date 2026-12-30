@@ -8,5 +8,6 @@ pub mod profile;
 pub mod radial;
 pub mod runtime;
 pub mod startup;
+pub mod update;
 pub mod ui;
 pub mod webui;

@@ -542,6 +542,24 @@ export function SettingsPage({
               </div>
               <div className="row">
                 <div className="row-text">
+                  <span className="row-title">{t("更新", "Updates")}</span>
+                  <span className="row-hint">
+                    {t(
+                      "只提示新版本，不会自动下载、安装或重启；下载在浏览器里完成。",
+                      "Only tells you when a new version exists. Nothing is downloaded, installed, or restarted automatically; downloading happens in your browser.",
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void state.api.checkForUpdate()}
+                >
+                  {t("检查更新", "Check for updates")}
+                </button>
+              </div>
+              <div className="row">
+                <div className="row-text">
                   <span className="row-title">
                     {version ? `padmate ${version}` : "padmate"}
                   </span>

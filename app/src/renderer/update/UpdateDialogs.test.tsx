@@ -42,33 +42,32 @@ describe("the update dialogs (ADR-0018)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("offer a version with 下载, 以后再说 and 跳过这个版本, and no link", async () => {
+  it("offer a version by opening the release page, without downloading it", async () => {
     const { api } = await show("available", {
       phase: "available",
       version: "1.0.1",
     });
     const dialog = await screen.findByRole("dialog", { name: "有新版本" });
     expect(dialog.tagName).toBe("DIALOG");
-    expect(dialog.textContent).toContain("padmate 1.0.1 可以更新了。");
-    expect(buttons()).toEqual(["跳过这个版本", "以后再说", "下载"]);
+    expect(dialog.textContent).toContain("发现新版本 padmate 1.0.1。");
+    expect(dialog.textContent).toContain("不会自动下载或重启");
+    expect(buttons()).toEqual(["以后再说", "查看发布页"]);
     // Main opens this by itself, perhaps while the person types: the next
-    // key must not start a download. 以后再说 has focus, not 下载.
+    // key must not open a browser. 以后再说 has focus, not the release page.
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: "以后再说" }),
       ),
     );
-    // The download site has no page to read about the version: a link next
-    // to 下载 would only start the same download in the browser.
     expect(dialog.querySelector(".update-link")).toBeNull();
     expect(screen.queryByRole("button", { name: "手动下载" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "查看发布页" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "下载" }));
-    expect(api.downloadUpdate).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "跳过这个版本" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看发布页" }));
+    expect(api.openManualDownload).toHaveBeenCalledOnce();
+    expect(api.dismissUpdate).toHaveBeenLastCalledWith("later");
+    expect(api.downloadUpdate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "以后再说" }));
     expect(api.dismissUpdate).toHaveBeenLastCalledWith("later");
-    fireEvent.click(screen.getByRole("button", { name: "跳过这个版本" }));
-    expect(api.dismissUpdate).toHaveBeenLastCalledWith("skip");
   });
 
   it("say the same in English", async () => {
@@ -76,8 +75,11 @@ describe("the update dialogs (ADR-0018)", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "A new version is available",
     });
-    expect(dialog.textContent).toContain("padmate 1.0.1 is ready to download.");
-    expect(buttons()).toEqual(["Skip this version", "Later", "Download"]);
+    expect(dialog.textContent).toContain("padmate 1.0.1 is available.");
+    expect(dialog.textContent).toContain(
+      "padmate lite never downloads or restarts automatically.",
+    );
+    expect(buttons()).toEqual(["Later", "View release page"]);
     expect(dialog.querySelector(".update-link")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Download manually" }),

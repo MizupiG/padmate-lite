@@ -12,11 +12,11 @@ const createStoreImpl = (createState) => {
   };
   const getState = () => state;
   const getInitialState = () => initialState;
-  const subscribe = (listener) => {
+  const subscribe2 = (listener) => {
     listeners2.add(listener);
     return () => listeners2.delete(listener);
   };
-  const api2 = { setState, getState, getInitialState, subscribe };
+  const api2 = { setState, getState, getInitialState, subscribe: subscribe2 };
   const initialState = state = createState(setState, getState, api2);
   return api2;
 };
@@ -577,14 +577,14 @@ function Notice({
     actions
   ] });
 }
-const tx$C = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$D = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function ConfigRepairDialog({
   repair,
   language,
   api: api2,
   onConfirm
 }) {
-  const t = (zh2, en2) => tx$C(language, zh2, en2);
+  const t = (zh2, en2) => tx$D(language, zh2, en2);
   const [problem, setProblem] = reactExports.useState("");
   const confirm = reactExports.useRef(null);
   const open = !!repair;
@@ -1666,7 +1666,7 @@ const en = {
 function translator(language) {
   return (key) => (language === "en" ? en : zh)[key];
 }
-const tx$B = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$C = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function conflictName(process) {
   const name = process.toLowerCase().replace(/\.exe$/, "");
   if (name === "steam") return "Steam";
@@ -1677,13 +1677,13 @@ function conflictName(process) {
 function steamClassName(kind, language) {
   switch (kind) {
     case "xbox":
-      return tx$B(language, "Xbox 类", "Xbox-type");
+      return tx$C(language, "Xbox 类", "Xbox-type");
     case "playstation":
-      return tx$B(language, "PlayStation 类", "PlayStation-type");
+      return tx$C(language, "PlayStation 类", "PlayStation-type");
     case "switch":
-      return tx$B(language, "Switch 类", "Switch-type");
+      return tx$C(language, "Switch 类", "Switch-type");
     case "steamHardware":
-      return tx$B(language, "Steam 自家", "Steam's own");
+      return tx$C(language, "Steam 自家", "Steam's own");
   }
   return kind;
 }
@@ -1697,36 +1697,36 @@ function conflictAdvice(name, language, classes = []) {
       if (classes.length) {
         const kinds = classes.map((kind) => steamClassName(kind, language));
         const last = kinds.pop();
-        const list = kinds.length ? tx$B(
+        const list = kinds.length ? tx$C(
           language,
           `${[...kinds, last].join("、")}`,
           `${kinds.join(", ")} and ${last}`
         ) : last ?? "";
-        return tx$B(
+        return tx$C(
           language,
           `它可能接管 ${list}手柄：请在 Steam 的设置 → 控制器里关掉这类手柄的 Steam Input，或在不用 Steam 时退出它。`,
           `It may take over ${list} controllers: turn Steam Input off for them in Steam's Settings → Controller, or quit Steam when you are not using it.`
         );
       }
-      return tx$B(
+      return tx$C(
         language,
         "Steam 输入可能抢占手柄或重复发送按键。如有异常，请完全退出 Steam。",
         "Steam Input may take over the controller or send keys twice. If something is wrong, quit Steam completely."
       );
     case "DS4Windows":
-      return tx$B(
+      return tx$C(
         language,
         "DS4Windows 可能另外创建一个虚拟手柄。如出现重复的手柄，请退出该程序。",
         "DS4Windows may add a virtual controller. If controllers appear twice, quit it."
       );
     case "HidHide":
-      return tx$B(
+      return tx$C(
         language,
         "HidHide 可能对 padmate 隐藏手柄。请将 padmated.exe 加入其允许列表。",
         "HidHide may hide the controller from padmate. Allow padmated.exe in it."
       );
     default:
-      return tx$B(
+      return tx$C(
         language,
         `${name} 可能拦截手柄输入。如有异常，请先退出该程序。`,
         `${name} may intercept controller input. If something is wrong, quit it.`
@@ -1769,14 +1769,14 @@ function ConflictNotices({
     {
       kind: "warning",
       role: "status",
-      title: tx$B(language, `${name} 正在运行`, `${name} is running`),
+      title: tx$C(language, `${name} 正在运行`, `${name} is running`),
       actions: onDismiss && /* @__PURE__ */ jsxRuntimeExports.jsx(
         "button",
         {
           type: "button",
           className: "icon-btn bare page-conflict-close",
-          "aria-label": tx$B(language, "关闭提示", "Dismiss"),
-          title: tx$B(language, "关闭提示", "Dismiss"),
+          "aria-label": tx$C(language, "关闭提示", "Dismiss"),
+          title: tx$C(language, "关闭提示", "Dismiss"),
           onClick: () => dismiss(name, index),
           children: /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "close", size: 14, stroke: 2 })
         }
@@ -1851,14 +1851,14 @@ const LibraryErrorCode = {
   // (capture.start first).
   mappingUnsupported: -32026
 };
-const tx$A = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$B = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const MAX_PROFILE_NAME = 64;
 const DEFAULT_PROFILE_ID = "default";
 function isDefaultProfile(id) {
   return id === DEFAULT_PROFILE_ID;
 }
 function defaultProfileName(language) {
-  return tx$A(language, "默认", "Default");
+  return tx$B(language, "默认", "Default");
 }
 function cleanPath(p) {
   if (p === "") return ".";
@@ -2151,15 +2151,15 @@ function profileNameProblem(name, profiles = [], self2) {
 function nameProblemText(problem, language) {
   switch (problem) {
     case "empty":
-      return tx$A(language, "名称不能为空", "Enter a name");
+      return tx$B(language, "名称不能为空", "Enter a name");
     case "tooLong":
-      return tx$A(
+      return tx$B(
         language,
         `名称最多 ${MAX_PROFILE_NAME} 个字`,
         `Use at most ${MAX_PROFILE_NAME} characters`
       );
     case "taken":
-      return tx$A(language, "已有同名配置", "A profile with this name exists");
+      return tx$B(language, "已有同名配置", "A profile with this name exists");
   }
 }
 function uniqueName(base, profiles) {
@@ -2267,7 +2267,7 @@ function storedName(entry) {
   return entry.name?.trim() || entry.id;
 }
 function copyName(name, language, profiles = []) {
-  const suffix = tx$A(language, " 副本", " copy");
+  const suffix = tx$B(language, " 副本", " copy");
   const room2 = MAX_PROFILE_NAME - [...suffix].length - 3;
   return uniqueName(
     `${[...name].slice(0, room2).join("").trimEnd()}${suffix}`,
@@ -2379,99 +2379,99 @@ function libraryFailure(error2) {
 function failureText$1(failure, language, label) {
   switch (failure.kind) {
     case "configConflict":
-      return tx$A(
+      return tx$B(
         language,
         "设置已在别处修改，已重新载入",
         "Settings changed elsewhere and were reloaded"
       );
     case "profileConflict":
-      return tx$A(
+      return tx$B(
         language,
         "配置已在别处修改，已重新载入",
         "The profile changed elsewhere and was reloaded"
       );
     case "startup":
-      return tx$A(
+      return tx$B(
         language,
         "此配置为启动时指定的配置，无法删除",
         "padmate was started with this profile, so it can't be deleted"
       );
     case "referenced":
-      return tx$A(
+      return tx$B(
         language,
         "仍有切换规则使用此配置",
         "Switching rules still use this profile"
       );
     case "active":
-      return tx$A(
+      return tx$B(
         language,
         "此配置正在使用，请先切换到其他配置",
         "This profile is in use. Switch to another one first"
       );
     case "exists":
-      return tx$A(language, "此配置已存在", "This profile already exists");
+      return tx$B(language, "此配置已存在", "This profile already exists");
     case "fixedDelete":
-      return tx$A(
+      return tx$B(
         language,
         "无法删除默认配置",
         "The default profile can't be deleted"
       );
     case "fixedRename":
-      return tx$A(
+      return tx$B(
         language,
         "无法重命名默认配置",
         "The default profile can't be renamed"
       );
     case "unsupported":
-      return tx$A(
+      return tx$B(
         language,
         "无法复制此配置文件夹",
         "This profile folder can't be copied"
       );
     case "disconnected":
-      return tx$A(language, "padmate 未连接", "padmate is not connected");
+      return tx$B(language, "padmate 未连接", "padmate is not connected");
     case "noLibrary":
-      return tx$A(
+      return tx$B(
         language,
         "当前启动方式无法管理配置",
         "Profiles can't be managed in this session"
       );
     case "brokenConfig":
-      return tx$A(
+      return tx$B(
         language,
         "无法读取设置文件，请先修复 config.json",
         "Fix config.json first"
       );
     case "brokenProfile":
-      return tx$A(language, "配置文件有错误", "The profile file has errors");
+      return tx$B(language, "配置文件有错误", "The profile file has errors");
     case "childBlocked": {
       if (!failure.profile)
-        return tx$A(
+        return tx$B(
           language,
           "有别的配置要用到它，所以无法删除",
           "Another profile depends on it, so it can't be deleted"
         );
       const name = label?.(failure.profile) ?? failure.profile;
-      return failure.reason === "script" ? tx$A(
+      return failure.reason === "script" ? tx$B(
         language,
         `「${name}」要用到它的脚本，所以无法删除`,
         `“${name}” uses its script, so it can't be deleted`
-      ) : failure.reason === "invalid" ? tx$A(
+      ) : failure.reason === "invalid" ? tx$B(
         language,
         `「${name}」有错误，请先修好它，或者删除它`,
         `“${name}” has errors: fix it or delete it first`
-      ) : tx$A(
+      ) : tx$B(
         language,
         `「${name}」要用到它，所以无法删除`,
         `“${name}” depends on it, so it can't be deleted`
       );
     }
     case "notExportable":
-      return failure.path ? tx$A(
+      return failure.path ? tx$B(
         language,
         `配置文件夹中的「${failure.path}」无法导出`,
         `“${failure.path}” in the profile folder can't be exported`
-      ) : tx$A(
+      ) : tx$B(
         language,
         "配置文件夹中有无法导出的文件",
         "The profile folder holds files that cannot be exported"
@@ -2489,37 +2489,37 @@ function failureText$1(failure, language, label) {
 function archiveText(reason, language) {
   switch (reason) {
     case "version":
-      return tx$A(
+      return tx$B(
         language,
         "此文件由更新版本的 padmate 导出，请先更新 padmate",
         "This file was exported by a newer padmate. Update padmate first"
       );
     case "entry":
-      return tx$A(
+      return tx$B(
         language,
         "文件中含有不支持的内容",
         "The file holds entries that are not supported"
       );
     case "limit":
-      return tx$A(
+      return tx$B(
         language,
         "文件内容超出导入限制",
         "The file exceeds the import limits"
       );
     case "encoding":
-      return tx$A(
+      return tx$B(
         language,
         "文件中的脚本或 JSON 不是 UTF-8 编码",
         "A script or JSON file in it is not UTF-8"
       );
     case "profile":
-      return tx$A(
+      return tx$B(
         language,
         "文件中的配置有错误",
         "The profile in the file has errors"
       );
     default:
-      return tx$A(
+      return tx$B(
         language,
         "不是 padmate 配置文件，或文件已损坏",
         "This is not a padmate profile file, or it is damaged"
@@ -2529,47 +2529,47 @@ function archiveText(reason, language) {
 function amgpText(reason, language) {
   switch (reason) {
     case "size":
-      return tx$A(language, "文件超过 1 MiB", "The file is larger than 1 MiB");
+      return tx$B(language, "文件超过 1 MiB", "The file is larger than 1 MiB");
     case "encoding":
-      return tx$A(
+      return tx$B(
         language,
         "文件不是 UTF-8 编码，请用 AntiMicroX 另存，或转成 UTF-8",
         "The file is not UTF-8. Save it again in AntiMicroX, or convert it"
       );
     case "xml":
-      return tx$A(language, "不是合法的 XML 文件", "The file is not valid XML");
+      return tx$B(language, "不是合法的 XML 文件", "The file is not valid XML");
     case "limit":
-      return tx$A(
+      return tx$B(
         language,
         "文件的元素太多或嵌套太深",
         "The file has too many elements or nests too deeply"
       );
     case "doctype":
-      return tx$A(
+      return tx$B(
         language,
         "文件含有 DOCTYPE 声明，出于安全不读取",
         "The file has a DOCTYPE, which padmate does not read"
       );
     case "root":
-      return tx$A(
+      return tx$B(
         language,
         "这不是 AntiMicroX 的配置文件",
         "This is not an AntiMicroX profile"
       );
     case "joystick":
-      return tx$A(
+      return tx$B(
         language,
         "这是原始摇杆的配置，只能导入游戏手柄的配置",
         "This profile is for a raw joystick. Only gamepad profiles can be imported"
       );
     case "version":
-      return tx$A(
+      return tx$B(
         language,
         "这个配置的版本太旧，请用较新的 AntiMicroX 打开后另存一次",
         "This profile is from an old version of AntiMicro. Open it in a recent AntiMicroX and save it again"
       );
     default:
-      return tx$A(
+      return tx$B(
         language,
         "无法导入这个 AntiMicroX 配置文件",
         "This AntiMicroX file cannot be imported"
@@ -2579,21 +2579,21 @@ function amgpText(reason, language) {
 function fileText(reason, language) {
   switch (reason) {
     case "size":
-      return tx$A(language, "文件超过 4 MiB", "The file is larger than 4 MiB");
+      return tx$B(language, "文件超过 4 MiB", "The file is larger than 4 MiB");
     case "write":
-      return tx$A(
+      return tx$B(
         language,
         "无法保存文件，请选择其他文件夹",
         "The file could not be saved. Choose another folder"
       );
     case "expired":
-      return tx$A(
+      return tx$B(
         language,
         "等待时间过长，请重新选择文件",
         "This took too long. Choose the file again"
       );
     default:
-      return tx$A(
+      return tx$B(
         language,
         "无法读取所选文件",
         "The chosen file could not be read"
@@ -3123,7 +3123,7 @@ function saveOverlaySettings(change) {
   } catch {
   }
 }
-const tx$z = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$A = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function sameCombo(a, b) {
   return a.holdMs === b.holdMs && a.buttons.length === b.buttons.length && a.buttons.every((button, i) => button === b.buttons[i]);
 }
@@ -3198,13 +3198,13 @@ function typeName(type, language) {
     case "gamecube":
       return "GameCube";
     case "joyconleft":
-      return tx$z(language, "Joy-Con（左）", "Joy-Con (L)");
+      return tx$A(language, "Joy-Con（左）", "Joy-Con (L)");
     case "joyconright":
-      return tx$z(language, "Joy-Con（右）", "Joy-Con (R)");
+      return tx$A(language, "Joy-Con（右）", "Joy-Con (R)");
     case "joyconpair":
-      return tx$z(language, "Joy-Con（双）", "Joy-Con pair");
+      return tx$A(language, "Joy-Con（双）", "Joy-Con pair");
   }
-  return tx$z(language, "通用手柄", "Generic controller");
+  return tx$A(language, "通用手柄", "Generic controller");
 }
 function padKind(pad, language) {
   if (pad.family === "joyconPair") return typeName("joyconpair", language);
@@ -4436,7 +4436,7 @@ function shouldOffer(state) {
 function padNames(status) {
   return (status?.devices ?? []).map((entry) => entry.info.name);
 }
-const tx$y = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$z = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function Onboarding({
   open,
   connected,
@@ -4444,7 +4444,7 @@ function Onboarding({
   onClose
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$y(language, zh2, en2);
+  const t = (zh2, en2) => tx$z(language, zh2, en2);
   const visible = open && connected;
   const action = reactExports.useRef(null);
   const names2 = padNames(state.status);
@@ -5088,7 +5088,7 @@ function ControlIcon({ icon }) {
     }
   );
 }
-const tx$x = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$y = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const LATENCY_POLL_MS = 1e3;
 function RowView({
   row,
@@ -5133,8 +5133,8 @@ function RowView({
             "data-action": result.action || void 0,
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: result.action ? "page-act-action" : "page-act-reason", children: result.text }),
-              result.preview && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag amber", children: tx$x(language, "只预览", "Preview only") }),
-              result.waitedMs !== null && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "page-act-wait", children: tx$x(
+              result.preview && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "tag amber", children: tx$y(language, "只预览", "Preview only") }),
+              result.waitedMs !== null && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "page-act-wait", children: tx$y(
                 language,
                 `等了 ${result.waitedMs} ms`,
                 `Waited ${result.waitedMs} ms`
@@ -5151,7 +5151,7 @@ function ActivitySection({
   store
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$x(language, zh2, en2);
+  const t = (zh2, en2) => tx$y(language, zh2, en2);
   const titleId = reactExports.useId();
   const rows2 = useStore(store, (value) => value.activity);
   const paused = useStore(store, (value) => value.activityPaused);
@@ -5317,7 +5317,7 @@ function LatencySection({
   api: api2,
   language
 }) {
-  const t = (zh2, en2) => tx$x(language, zh2, en2);
+  const t = (zh2, en2) => tx$y(language, zh2, en2);
   const titleId = reactExports.useId();
   const { result, failed: failed2, refresh } = useLatency(api2);
   const [clearing, setClearing] = reactExports.useState(false);
@@ -5392,8 +5392,8 @@ function ConflictsSection({
   const titleId = reactExports.useId();
   const listed = conflictNames(conflicts).length > 0;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-section", "aria-labelledby": titleId, children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "section-title", id: titleId, children: tx$x(language, "冲突", "Conflicts") }),
-    listed ? /* @__PURE__ */ jsxRuntimeExports.jsx(ConflictNotices, { conflicts, language }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-hint", children: tx$x(
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "section-title", id: titleId, children: tx$y(language, "冲突", "Conflicts") }),
+    listed ? /* @__PURE__ */ jsxRuntimeExports.jsx(ConflictNotices, { conflicts, language }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-hint", children: tx$y(
       language,
       "没有检测到可能占用手柄的软件。",
       "No software that may hold the controller was found."
@@ -5416,7 +5416,7 @@ function DiagnosticsPage({
     )
   ] }) });
 }
-const tx$w = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$x = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function EmptyState({
   title,
   hint,
@@ -5487,12 +5487,12 @@ function NoProfile({
     EmptyState,
     {
       icon: "folder",
-      title: hasProfiles ? tx$w(language, "没有启用配置", "No profile is in use") : tx$w(language, "暂无配置", "No profiles yet"),
-      hint: hasProfiles ? tx$w(
+      title: hasProfiles ? tx$x(language, "没有启用配置", "No profile is in use") : tx$x(language, "暂无配置", "No profiles yet"),
+      hint: hasProfiles ? tx$x(
         language,
         "请选择或新建配置。",
         "Choose a profile or create one."
-      ) : tx$w(
+      ) : tx$x(
         language,
         "新建配置后即可设置按键。",
         "Create a profile to start setting up keys."
@@ -5500,9 +5500,9 @@ function NoProfile({
       children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "page-empty-actions", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "btn-primary", onClick: onCreate, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "plus", size: 15, stroke: 2 }),
-          tx$w(language, "新建配置", "New profile")
+          tx$x(language, "新建配置", "New profile")
         ] }),
-        hasProfiles && onChoose && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "btn", onClick: onChoose, children: tx$w(language, "选择配置", "Choose profile") })
+        hasProfiles && onChoose && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "btn", onClick: onChoose, children: tx$x(language, "选择配置", "Choose profile") })
       ] })
     }
   );
@@ -5514,8 +5514,8 @@ function NoController({
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     EmptyState,
     {
-      title: tx$w(language, "连接一个手柄", "Connect a controller"),
-      hint: tx$w(
+      title: tx$x(language, "连接一个手柄", "Connect a controller"),
+      hint: tx$x(
         language,
         "请通过 USB 线或蓝牙连接。支持 Xbox、PlayStation、Switch Pro 和 Joy-Con。",
         "Connect by USB cable or Bluetooth. Xbox, PlayStation, Switch Pro and Joy-Con controllers work."
@@ -5529,12 +5529,12 @@ function NoController({
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "page-empty-port", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(BluetoothIcon, {}),
-            tx$w(language, "蓝牙", "Bluetooth")
+            tx$x(language, "蓝牙", "Bluetooth")
           ] })
         ] }),
         conflicts?.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "page-empty-conflicts", children: /* @__PURE__ */ jsxRuntimeExports.jsx(ConflictNotices, { conflicts, language }) }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "page-empty-note", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "warn", size: 15, stroke: 2 }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tx$w(
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tx$x(
             language,
             "如已连接但未显示，可能是 Steam、DS4Windows 等软件占用了手柄。",
             "Connected but not showing up? Software such as Steam or DS4Windows may be holding the controller."
@@ -5544,10 +5544,10 @@ function NoController({
     }
   );
 }
-const tx$v = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$w = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function seconds(ms, language) {
   const value = ms / 1e3;
-  return tx$v(language, `${value} 秒`, `${value} s`);
+  return tx$w(language, `${value} 秒`, `${value} s`);
 }
 function comboKeys(pad, buttons) {
   const labels = controllerLabels(
@@ -5589,7 +5589,7 @@ function PanicComboDialog({
   onSave,
   onClose
 }) {
-  const t = (zh2, en2) => tx$v(language, zh2, en2);
+  const t = (zh2, en2) => tx$w(language, zh2, en2);
   const api2 = store.getState().api;
   const id = device.info.id;
   const [recorded, setRecorded] = reactExports.useState(null);
@@ -5761,17 +5761,17 @@ function PanicComboDialog({
     }
   );
 }
-const tx$u = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$v = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function switchLabel(key, language) {
   switch (key) {
     case "rumble":
-      return tx$u(language, "震动", "Rumble");
+      return tx$v(language, "震动", "Rumble");
     case "led":
-      return tx$u(language, "灯光", "Lights");
+      return tx$v(language, "灯光", "Lights");
     case "pause":
-      return tx$u(language, "暂停提示", "Pause alert");
+      return tx$v(language, "暂停提示", "Pause alert");
     case "lowBattery":
-      return tx$u(language, "低电提醒", "Low battery alert");
+      return tx$v(language, "低电提醒", "Low battery alert");
   }
 }
 function functionKeyIcon(pad, control, label) {
@@ -5786,7 +5786,7 @@ function PadSection({
   onChange,
   onChangeCombo
 }) {
-  const t = (zh2, en2) => tx$u(language, zh2, en2);
+  const t = (zh2, en2) => tx$v(language, zh2, en2);
   const heading = reactExports.useId();
   const title = padTitle(pad, language);
   const kind = padKind(pad, language);
@@ -5894,13 +5894,13 @@ function PadSection({
     }
   );
 }
-const tx$t = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$u = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function PadsPage({
   state,
   store
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$t(language, zh2, en2);
+  const t = (zh2, en2) => tx$u(language, zh2, en2);
   const config = state.config;
   const editable = !!config && !config.problem;
   const { pads, refreshPads, setPadSettings } = state;
@@ -6138,7 +6138,7 @@ function numberParser(language, {
     return Number.isFinite(number) && number >= min && number <= max && (!integer || Number.isInteger(number)) ? { value: number } : { error: problem };
   };
 }
-const tx$s = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$t = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function TimingRow({
   label,
   hint,
@@ -6202,11 +6202,11 @@ function ProfileSettingsDialog({
     const { timing: _previous, ...rest } = profile;
     state.edit(Object.keys(timing).length ? { ...rest, timing } : rest);
   };
-  const hint = (key) => up?.profile.timing?.[key] !== void 0 ? tx$s(
+  const hint = (key) => up?.profile.timing?.[key] !== void 0 ? tx$t(
     language,
     `留空则使用 ${global[key]} ms。`,
     `Leave empty to use ${global[key]} ms.`
-  ) : tx$s(
+  ) : tx$t(
     language,
     `留空则使用全局设置（${global[key]} ms）。`,
     `Leave empty to use the global ${global[key]} ms.`
@@ -6217,17 +6217,17 @@ function ProfileSettingsDialog({
     Dialog,
     {
       open,
-      title: tx$s(language, "配置设置", "Profile settings"),
-      subtitle: tx$s(
+      title: tx$t(language, "配置设置", "Profile settings"),
+      subtitle: tx$t(
         language,
         `仅影响配置「${name}」。`,
         `Only affects “${name}”.`
       ),
-      closeLabel: tx$s(language, "关闭配置设置", "Close profile settings"),
+      closeLabel: tx$t(language, "关闭配置设置", "Close profile settings"),
       onClose: close,
       footer: /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "spacer" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "btn-primary", onClick: close, children: tx$s(language, "完成", "Done") })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "btn-primary", onClick: close, children: tx$t(language, "完成", "Done") })
       ] }),
       children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "fieldset",
@@ -6246,12 +6246,12 @@ function ProfileSettingsDialog({
               }
             ),
             (use.holdMs || use.multiTapMs) && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "section-title", children: tx$s(language, "按键判定", "Key timing") }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "section-title", children: tx$t(language, "按键判定", "Key timing") }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "card", children: [
                 use.holdMs && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   TimingRow,
                   {
-                    label: tx$s(language, "触发长按时间", "Long-press delay"),
+                    label: tx$t(language, "触发长按时间", "Long-press delay"),
                     hint: hint("holdMs"),
                     value: profile.timing?.holdMs,
                     placeholder: global.holdMs,
@@ -6262,7 +6262,7 @@ function ProfileSettingsDialog({
                 use.multiTapMs && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   TimingRow,
                   {
-                    label: tx$s(language, "连击间隔", "Multi-tap window"),
+                    label: tx$t(language, "连击间隔", "Multi-tap window"),
                     hint: hint("multiTapMs"),
                     value: profile.timing?.multiTapMs,
                     placeholder: global.multiTapMs,
@@ -6275,8 +6275,8 @@ function ProfileSettingsDialog({
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               Disclosure,
               {
-                title: tx$s(language, "高级", "Advanced"),
-                summary: tx$s(
+                title: tx$t(language, "高级", "Advanced"),
+                summary: tx$t(
                   language,
                   "点按时长 · 点按间隔",
                   "Tap duration · tap gap"
@@ -6285,7 +6285,7 @@ function ProfileSettingsDialog({
                   /* @__PURE__ */ jsxRuntimeExports.jsx(
                     TimingRow,
                     {
-                      label: tx$s(language, "点按时长", "Tap duration"),
+                      label: tx$t(language, "点按时长", "Tap duration"),
                       hint: hint("tapPressMs"),
                       value: profile.timing?.tapPressMs,
                       placeholder: global.tapPressMs,
@@ -6296,7 +6296,7 @@ function ProfileSettingsDialog({
                   /* @__PURE__ */ jsxRuntimeExports.jsx(
                     TimingRow,
                     {
-                      label: tx$s(language, "点按间隔", "Tap gap"),
+                      label: tx$t(language, "点按间隔", "Tap gap"),
                       hint: hint("tapGapMs"),
                       value: profile.timing?.tapGapMs,
                       placeholder: global.tapGapMs,
@@ -6335,7 +6335,7 @@ function NameField$1({
   const typing = field.editing ? problem(field.text) : null;
   const error2 = field.error || (typing ? nameProblemText(typing, language) : "");
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "field", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "field-label", htmlFor: inputId, children: tx$s(language, "名称", "Name") }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "field-label", htmlFor: inputId, children: tx$t(language, "名称", "Name") }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "input",
       {
@@ -6470,7 +6470,7 @@ function OwnEditorBody({
     }
   );
 }
-const tx$r = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$s = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function shortName(name, max = 16) {
   const chars = [...name];
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : name;
@@ -6531,7 +6531,7 @@ function NewProfileDialog({
   state
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const formId = reactExports.useId();
   const [name, setName] = reactExports.useState("");
   const [tried, setTried] = reactExports.useState(false);
@@ -6607,7 +6607,7 @@ function RenameProfileDialog({
   state
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const formId = reactExports.useId();
   const open = !!entry;
   const [name, setName] = reactExports.useState(
@@ -6687,7 +6687,7 @@ function DeleteProfileDialog({
   returnFocus
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const { api: api2 } = state;
   const [busy, setBusy] = reactExports.useState(false);
   const [failure, setFailure] = reactExports.useState("");
@@ -6799,7 +6799,7 @@ function AmgpReportDialog({
   onClose,
   onOpen
 }) {
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const name = result?.name ?? "";
   const group = (severity) => ({
     title: severity === "dropped" ? t("丢弃", "Dropped") : severity === "approximate" ? t("近似", "Approximate") : t("信息", "Info"),
@@ -6831,7 +6831,7 @@ function AmgpReportDialog({
               className: "report-group",
               "data-severity": severity,
               children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$r(
+                /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$s(
                   language,
                   `${title}（${lines.length}）`,
                   `${title} (${lines.length})`
@@ -6861,7 +6861,7 @@ function ImportClashDialog({
   state
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const formId = reactExports.useId();
   const open = !!clash;
   const [current, setCurrent] = reactExports.useState(null);
@@ -6979,7 +6979,7 @@ function ImportScriptsDialog({
   state
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const open = !!clash;
   const [current, setCurrent] = reactExports.useState(null);
   const [busy, setBusy] = reactExports.useState(false);
@@ -7084,7 +7084,7 @@ function BindConflictDialog({
   onCancel,
   onConfirm
 }) {
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   const exe = request ? exeLabel(request.exe) : "";
   const from = request?.from ?? "";
   const to = request?.to ?? "";
@@ -7114,7 +7114,7 @@ function WindowCaptureDialog({
   language,
   onCancel
 }) {
-  const t = (zh2, en2) => tx$r(language, zh2, en2);
+  const t = (zh2, en2) => tx$s(language, zh2, en2);
   return /* @__PURE__ */ jsxRuntimeExports.jsx(
     Dialog,
     {
@@ -7134,7 +7134,7 @@ function WindowCaptureDialog({
     }
   );
 }
-const tx$q = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$r = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function AppPicker({
   language,
   onCapture,
@@ -7143,7 +7143,7 @@ function AppPicker({
   disabled = false,
   testId
 }) {
-  const t = (zh2, en2) => tx$q(language, zh2, en2);
+  const t = (zh2, en2) => tx$r(language, zh2, en2);
   const items = [
     {
       label: t("点选窗口…", "Pick a window…"),
@@ -7261,7 +7261,7 @@ async function resolveAppIcon(api2, exe, known2) {
     return { path: known2, url: "" };
   return { path: found2, url: await loadAppIcon(api2, found2) };
 }
-const tx$p = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$q = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function pickableApps(state, profile) {
   const config = readConfig(state.config);
   const seen2 = /* @__PURE__ */ new Set();
@@ -7283,7 +7283,7 @@ function boundHint(state, profile, app) {
     entry ? profileName(entry, state.language) : rule.profile,
     10
   );
-  return tx$p(state.language, `已绑定「${name}」`, `In “${name}”`);
+  return tx$q(state.language, `已绑定「${name}」`, `In “${name}”`);
 }
 function appChoices(state, profile, installed) {
   const config = readConfig(state.config);
@@ -7359,7 +7359,7 @@ function InstalledAppsDialog({
   onPick
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$p(language, zh2, en2);
+  const t = (zh2, en2) => tx$q(language, zh2, en2);
   const open = profile !== null;
   const [query, setQuery] = reactExports.useState("");
   const [installed, setInstalled] = reactExports.useState(null);
@@ -7461,7 +7461,7 @@ function InstalledAppsDialog({
     }
   );
 }
-const tx$o = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$p = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const TOAST_MS = 4e3;
 const HIGHLIGHT_MS = 1600;
 function AppIconImage({
@@ -7495,7 +7495,7 @@ function AppIcons({
   onToggle,
   onRemove
 }) {
-  const t = (zh2, en2) => tx$o(state.language, zh2, en2);
+  const t = (zh2, en2) => tx$p(state.language, zh2, en2);
   const listRef = reactExports.useRef(null);
   const [refocus, setRefocus] = reactExports.useState(null);
   reactExports.useLayoutEffect(() => {
@@ -7582,7 +7582,7 @@ function ProfilesPage({
   onProfileFocused
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$o(language, zh2, en2);
+  const t = (zh2, en2) => tx$p(language, zh2, en2);
   const config = readConfig(state.config);
   const editable = !!config;
   const switching = switchingEnabled(config);
@@ -8266,7 +8266,7 @@ function failingMacros(list, scripts, id) {
   for (const file of macroRunProblems(scripts, id).keys()) failing.add(file);
   return failing;
 }
-const tx$n = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$o = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function usesText(uses, labels, language) {
   const parts = uses.map(
     (use) => `${listControlName(use.control, labels, language)} ${gestures.includes(use.gesture) ? gestureName(use.gesture, language) : use.gesture}`
@@ -8284,8 +8284,8 @@ function usedByText(uses, labels, language) {
     byProfile.set(use.profile, group);
   }
   return [...byProfile.values()].map(
-    (group) => `${group.name}${tx$n(language, "：", ": ")}${usesText(group.uses, labels, language)}`
-  ).join(tx$n(language, "；", "; "));
+    (group) => `${group.name}${tx$o(language, "：", ": ")}${usesText(group.uses, labels, language)}`
+  ).join(tx$o(language, "；", "; "));
 }
 function nameProblem(name, macros, except) {
   const kind = checkMacroFile(`${name}.ts`);
@@ -8312,7 +8312,7 @@ const nameProblems = {
   exists: ["已有同名脚本", "A script with this name exists"]
 };
 function nextScriptName(macros, language) {
-  const base = tx$n(language, "脚本", "Script");
+  const base = tx$o(language, "脚本", "Script");
   for (let n = 1; ; n++) {
     const name = `${base} ${n}`;
     if (!nameProblem(name, macros)) return name;
@@ -8387,23 +8387,23 @@ function failureText(action, error2, language) {
     `最多 ${maxMacros} 个脚本`,
     `At most ${maxMacros} scripts`
   ] : failure?.code === LibraryErrorCode.scriptExists ? nameProblems.exists : failure?.code === LibraryErrorCode.macroNotFound ? ["找不到文件", "File not found"] : void 0;
-  if (known2) return tx$n(language, ...known2);
+  if (known2) return tx$o(language, ...known2);
   const [zh2, en2] = actionNames[action];
   if (error2 instanceof UnsavedEdits)
-    return tx$n(
+    return tx$o(
       language,
       `${zh2}：映射页的修改尚未保存`,
       `${en2}: the mapping page has edits that are not saved`
     );
   const message2 = editorError(error2);
-  return tx$n(language, `${zh2}：${message2}`, `${en2}: ${message2}`);
+  return tx$o(language, `${zh2}：${message2}`, `${en2}: ${message2}`);
 }
 function ErrorLine({
   label,
   text: text2,
   language
 }) {
-  const t = (zh2, en2) => tx$n(language, zh2, en2);
+  const t = (zh2, en2) => tx$o(language, zh2, en2);
   const [open, setOpen] = reactExports.useState(false);
   const [copied, setCopied] = reactExports.useState("");
   reactExports.useEffect(() => {
@@ -8497,7 +8497,7 @@ function NameDialog({
   onCancel,
   onConfirm
 }) {
-  const t = (zh2, en2) => tx$n(language, zh2, en2);
+  const t = (zh2, en2) => tx$o(language, zh2, en2);
   const [value, setValue] = reactExports.useState(initial);
   const [tried, setTried] = reactExports.useState(null);
   const input = reactExports.useRef(null);
@@ -8517,7 +8517,7 @@ function NameDialog({
   const name = typedName(value);
   const problem = nameProblem(name, macros, except);
   const unchanged = except !== void 0 && name === macroName(except);
-  const message2 = problem ? tx$n(language, ...nameProblems[problem]) : name === tried ? failure : "";
+  const message2 = problem ? tx$o(language, ...nameProblems[problem]) : name === tried ? failure : "";
   const field = `${title}-name`;
   return /* @__PURE__ */ jsxRuntimeExports.jsx(
     Dialog,
@@ -8585,7 +8585,7 @@ function ConfirmDialog$1({
   onCancel,
   onConfirm
 }) {
-  const t = (zh2, en2) => tx$n(language, zh2, en2);
+  const t = (zh2, en2) => tx$o(language, zh2, en2);
   const cancel = reactExports.useRef(null);
   reactExports.useEffect(() => {
     if (open) cancel.current?.focus();
@@ -8631,7 +8631,7 @@ function ScriptsPage({
   editor
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$n(language, zh2, en2);
+  const t = (zh2, en2) => tx$o(language, zh2, en2);
   const { api: api2, profileChanges, scripts } = state;
   const [list, setList] = reactExports.useState(null);
   const [listError, setListError] = reactExports.useState();
@@ -8660,13 +8660,13 @@ function ScriptsPage({
   }, [api2, profileChanges, focusCount, refreshes]);
   const saving = useStore(editor, (value) => value.saving);
   const [busy, setBusy] = reactExports.useState(false);
-  const running = reactExports.useRef(false);
+  const running2 = reactExports.useRef(false);
   const [outcome, setOutcome] = reactExports.useState(null);
   const [question, setQuestion] = reactExports.useState(null);
   const [failure, setFailure] = reactExports.useState("");
   const run = async (action, task, inDialog = false) => {
-    if (running.current) return;
-    running.current = true;
+    if (running2.current) return;
+    running2.current = true;
     setBusy(true);
     if (!inDialog) setOutcome(null);
     setFailure("");
@@ -8681,7 +8681,7 @@ function ScriptsPage({
           text: (lang) => failureText(action, error2, lang)
         });
     } finally {
-      running.current = false;
+      running2.current = false;
       setBusy(false);
       refresh();
     }
@@ -8698,7 +8698,7 @@ function ScriptsPage({
   };
   const noEditor = {
     kind: "warning",
-    text: (lang) => tx$n(lang, "无法打开编辑器", "Could not open an editor")
+    text: (lang) => tx$o(lang, "无法打开编辑器", "Could not open an editor")
   };
   const edit = (target) => void run("edit", async () => {
     const { opened } = "file" in target ? await api2.editMacro(target.file) : await api2.editScript(target.profile);
@@ -8737,7 +8737,7 @@ function ScriptsPage({
     const name = macroName(result.name);
     return {
       kind: "warning",
-      text: (lang) => tx$n(lang, `「${name}」已存在`, `“${name}” already exists`)
+      text: (lang) => tx$o(lang, `「${name}」已存在`, `“${name}” already exists`)
     };
   };
   const importScript = () => void run("import", async () => imported(await api2.importMacro()));
@@ -9728,7 +9728,7 @@ class Session {
     return { mapping: `${this.guid},*,${fields.join(",")}`, warnings };
   }
 }
-const tx$m = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$n = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function hasCustomMapping(config, key) {
   const entry = config?.devices?.[key];
   return !!entry && typeof entry === "object" && typeof entry.mapping === "string" && entry.mapping !== "";
@@ -9882,7 +9882,7 @@ function stepInfo(id, language) {
 }
 const arrows$1 = { 1: "↑", 2: "→", 4: "↓", 8: "←" };
 function elementText(kind, index, detail, language) {
-  const base = kind === "button" ? tx$m(language, `按钮 ${index}`, `Button ${index}`) : kind === "hat" ? tx$m(language, `帽子 ${index}`, `Hat ${index}`) : tx$m(language, `轴 ${index}`, `Axis ${index}`);
+  const base = kind === "button" ? tx$n(language, `按钮 ${index}`, `Button ${index}`) : kind === "hat" ? tx$n(language, `帽子 ${index}`, `Hat ${index}`) : tx$n(language, `轴 ${index}`, `Axis ${index}`);
   return detail ? `${base} ${detail}` : base;
 }
 function elementName(input, language) {
@@ -9934,14 +9934,14 @@ function liveElement(event, axisRest, language) {
 }
 function missingKeysNotice(back, start, language) {
   if (back && start)
-    return tx$m(
+    return tx$n(
       language,
       "没有映射 View 和 Menu。它们是紧急暂停的按键，缺了它们这只手柄无法用紧急暂停。",
       "View and Menu are not mapped. They are the buttons of the emergency pause, so without them this controller cannot use it."
     );
   if (!back && !start) return null;
   const name = back ? "View" : "Menu";
-  return tx$m(
+  return tx$n(
     language,
     `没有映射 ${name}。它是紧急暂停的按键，缺了它这只手柄无法用紧急暂停。`,
     `${name} is not mapped. It is a button of the emergency pause, so without it this controller cannot use it.`
@@ -9958,7 +9958,7 @@ function mappingNotices(result, language) {
   if (missing) lines.push(missing);
   if (codes.has("shadowed"))
     lines.push(
-      tx$m(
+      tx$n(
         language,
         "SDL 读到的是另一份映射（可能来自环境变量 SDL_GAMECONTROLLERCONFIG），刚保存的映射没有生效。",
         "SDL reads another mapping for this controller, probably from the SDL_GAMECONTROLLERCONFIG environment variable, so the mapping just saved is not in effect."
@@ -9966,7 +9966,7 @@ function mappingNotices(result, language) {
     );
   if (codes.has("notGamepad"))
     lines.push(
-      tx$m(
+      tx$n(
         language,
         "SDL 仍把它当作普通摇杆，映射没有生效。请至少映射一个按钮或轴，再试一次。",
         "SDL still reads this controller as a plain joystick, so the mapping is not in effect. Map at least one button or axis and try again."
@@ -9974,11 +9974,11 @@ function mappingNotices(result, language) {
     );
   if (!result.applied)
     lines.push(
-      result.problem ? tx$m(
+      result.problem ? tx$n(
         language,
         `已保存，但还没有生效：${result.problem}`,
         `Saved, but not in effect yet: ${result.problem}`
-      ) : tx$m(
+      ) : tx$n(
         language,
         "已保存，但还没有生效。",
         "Saved, but not in effect yet."
@@ -9988,45 +9988,45 @@ function mappingNotices(result, language) {
 }
 function mappingFailureText(error2, phase, language) {
   if (error2.code === -32004)
-    return tx$m(
+    return tx$n(
       language,
       "手柄已断开。",
       "The controller is no longer connected."
     );
   if (error2.code === -32026)
-    return phase === "start" ? tx$m(
+    return phase === "start" ? tx$n(
       language,
       "无法读取这只手柄的原始输入。",
       "The controller's raw input cannot be read."
-    ) : tx$m(
+    ) : tx$n(
       language,
       "当前的输入不支持手柄映射。",
       "This input does not support gamepad mappings."
     );
   if (error2.code === -32025 && phase === "save")
-    return tx$m(language, "这份映射无法保存。", "This mapping cannot be saved.");
+    return tx$n(language, "这份映射无法保存。", "This mapping cannot be saved.");
   switch (phase) {
     case "start":
-      return tx$m(
+      return tx$n(
         language,
         "无法读取手柄的原始输入。",
         "The controller's raw input could not be read."
       );
     case "save":
-      return tx$m(
+      return tx$n(
         language,
         "映射没有保存。",
         "The mapping was not saved."
       );
     case "reset":
-      return tx$m(
+      return tx$n(
         language,
         "没有恢复默认映射。",
         "The default mapping was not restored."
       );
   }
 }
-const tx$l = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$m = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const SAVE_DELAY_MS = 400;
 const empty = (draft) => Object.values(draft).every(
   (values) => Object.keys(values ?? {}).length === 0
@@ -10061,7 +10061,7 @@ function CalibrationSection({
   onRemap,
   onRestoreMapping
 }) {
-  const t = (zh2, en2) => tx$l(language, zh2, en2);
+  const t = (zh2, en2) => tx$m(language, zh2, en2);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-section", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "section-title", children: t("手柄调校", "Controller calibration") }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "card", children: devices.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "row", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "row-text", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-title page-muted", children: t("未连接手柄", "No controller connected") }) }) }) : devices.map((device) => /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -10092,7 +10092,7 @@ function ControllerRow({
   onRemap,
   onRestoreMapping
 }) {
-  const t = (zh2, en2) => tx$l(language, zh2, en2);
+  const t = (zh2, en2) => tx$m(language, zh2, en2);
   const [pending, setPending] = reactExports.useState(false);
   const [cooling, setCooling] = reactExports.useState(false);
   const [silent, setSilent] = reactExports.useState(false);
@@ -10318,7 +10318,7 @@ function CalibrationDialog({
   onWrite,
   onClose
 }) {
-  const t = (zh2, en2) => tx$l(language, zh2, en2);
+  const t = (zh2, en2) => tx$m(language, zh2, en2);
   const key = device.key;
   const [profileText, setProfileText] = reactExports.useState();
   const [draft, setDraft] = reactExports.useState({});
@@ -10355,7 +10355,7 @@ function CalibrationDialog({
         );
         if (!outcome.ok) problem = failureText$1(outcome.failure, lang);
       } catch {
-        problem = tx$l(lang, "请稍后再试", "Try again shortly");
+        problem = tx$m(lang, "请稍后再试", "Try again shortly");
       }
       if (!shownRef.current) return;
       setDraft((current) => without(current, sent));
@@ -10429,7 +10429,7 @@ function CalibrationDialog({
         });
         if (!outcome.ok) problem = failureText$1(outcome.failure, lang);
       } catch {
-        problem = tx$l(lang, "请稍后再试", "Try again shortly");
+        problem = tx$m(lang, "请稍后再试", "Try again shortly");
       }
       if (shownRef.current && problem) setFailure(problem);
     };
@@ -10515,7 +10515,7 @@ function CalibrationDialog({
     }
   );
 }
-const tx$k = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$l = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const defaultClock = () => performance.now() * 1e6;
 const RESUME_TRIES = 3;
 const RESUME_RETRY_MS = 300;
@@ -10526,28 +10526,28 @@ function noteText(note, language) {
       const name = stepInfo(note.step, language).name;
       const element = note.input ? elementName(note.input, language) : "";
       const cleared = note.cleared.map((id) => stepInfo(id, language).name);
-      const base = tx$k(
+      const base = tx$l(
         language,
         `已记录 ${name}：${element}`,
         `Recorded ${name}: ${element}`
       );
       if (cleared.length === 0) return base;
-      const names2 = cleared.join(tx$k(language, "、", ", "));
-      return tx$k(
+      const names2 = cleared.join(tx$l(language, "、", ", "));
+      return tx$l(
         language,
         `${base}（与 ${names2} 相同，${names2} 的记录已清除）`,
         `${base} (the same as ${names2}, which is cleared)`
       );
     }
     case "rejected":
-      return tx$k(
+      return tx$l(
         language,
         "十字键只能按一个方向。请松开后再按一次。",
         "Press only one direction on the D-pad. Let go and press again."
       );
     case "noisy": {
-      const axes = note.axes.join(tx$k(language, "、", ", "));
-      return tx$k(
+      const axes = note.axes.join(tx$l(language, "、", ", "));
+      return tx$l(
         language,
         `轴 ${axes} 在自己抖动，先不算。`,
         `Axis ${axes} moves by itself and is not counted.`
@@ -10564,7 +10564,7 @@ function MappingWizardDialog({
   clock = defaultClock,
   onClose
 }) {
-  const t = (zh2, en2) => tx$k(language, zh2, en2);
+  const t = (zh2, en2) => tx$l(language, zh2, en2);
   const selector = padSelector(device);
   const [remap] = reactExports.useState(device.info.gamepad);
   const [phase, setPhase] = reactExports.useState("starting");
@@ -10756,10 +10756,10 @@ function MappingWizardDialog({
   }, [open, api2, selector]);
   const session = sessionRef.current;
   const info = infoRef.current;
-  const running = (phase === "running" || phase === "saving") && !!session;
-  const prompting = running && session.prompting;
+  const running2 = (phase === "running" || phase === "saving") && !!session;
+  const prompting = running2 && session.prompting;
   const current = session?.current() ?? null;
-  const reviewing = running && session.done();
+  const reviewing = running2 && session.done();
   const bound = session?.boundCount ?? 0;
   const busy = phase === "saving";
   const change = (action) => {
@@ -10973,7 +10973,7 @@ function MappingWizardDialog({
   );
 }
 const oflText = 'Copyright 2018-2023, Yukari Hafner\nCopyright 2011-2016, Severin Meyer\n\nThis Font Software is licensed under the SIL Open Font License,\nVersion 1.1. This license is copied below, and is also available\nwith a FAQ at <http://scripts.sil.org/OFL>\n\n\n-----------------------------------------------------------\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\n-----------------------------------------------------------\n\nPREAMBLE\nThe goals of the Open Font License (OFL) are to stimulate worldwide\ndevelopment of collaborative font projects, to support the font creation\nefforts of academic and linguistic communities, and to provide a free and\nopen framework in which fonts may be shared and improved in partnership\nwith others.\n\nThe OFL allows the licensed fonts to be used, studied, modified and\nredistributed freely as long as they are not sold by themselves. The\nfonts, including any derivative works, can be bundled, embedded,\nredistributed and/or sold with any software provided that any reserved\nnames are not used by derivative works. The fonts and derivatives,\nhowever, cannot be released under any other type of license. The\nrequirement for fonts to remain under this license does not apply\nto any document created using the fonts or their derivatives.\n\nDEFINITIONS\n"Font Software" refers to the set of files released by the Copyright\nHolder(s) under this license and clearly marked as such. This may\ninclude source files, build scripts and documentation.\n\n"Reserved Font Name" refers to any names specified as such after the\ncopyright statement(s).\n\n"Original Version" refers to the collection of Font Software components as\ndistributed by the Copyright Holder(s).\n\n"Modified Version" refers to any derivative made by adding to, deleting,\nor substituting -- in part or in whole -- any of the components of the\nOriginal Version, by changing formats or by porting the Font Software to a\nnew environment.\n\n"Author" refers to any designer, engineer, programmer, technical\nwriter or other person who contributed to the Font Software.\n\nPERMISSION & CONDITIONS\nPermission is hereby granted, free of charge, to any person obtaining\na copy of the Font Software, to use, study, copy, merge, embed, modify,\nredistribute, and sell modified and unmodified copies of the Font\nSoftware, subject to the following conditions:\n\n1) Neither the Font Software nor any of its individual components,\nin Original or Modified Versions, may be sold by itself.\n\n2) Original or Modified Versions of the Font Software may be bundled,\nredistributed and/or sold with any software, provided that each copy\ncontains the above copyright notice and this license. These can be\nincluded either as stand-alone text files, human-readable headers or\nin the appropriate machine-readable metadata fields within text or\nbinary files as long as those fields can be easily viewed by the user.\n\n3) No Modified Version of the Font Software may use the Reserved Font\nName(s) unless explicit written permission is granted by the corresponding\nCopyright Holder. This restriction only applies to the primary font name as\npresented to the users.\n\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font\nSoftware shall not be used to promote, endorse or advertise any\nModified Version, except to acknowledge the contribution(s) of the\nCopyright Holder(s) and the Author(s) or with their explicit written\npermission.\n\n5) The Font Software, modified or unmodified, in part or in whole,\nmust be distributed entirely under this license, and must not be\ndistributed under any other license. The requirement for fonts to\nremain under this license does not apply to any document created\nusing the Font Software.\n\nTERMINATION\nThis license becomes null and void if any of the above conditions are\nnot met.\n\nDISCLAIMER\nTHE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,\nEXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT\nOF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE\nCOPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,\nINCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL\nDAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM\nOTHER DEALINGS IN THE FONT SOFTWARE.\n';
-const tx$j = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$k = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const models = [
   {
     title: "Xbox Elite Controller",
@@ -11020,7 +11020,7 @@ function ModelLicenses({
   version
 }) {
   const [open, setOpen] = reactExports.useState(false);
-  const title = tx$j(language, "关于与许可", "About & licenses");
+  const title = tx$k(language, "关于与许可", "About & licenses");
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "btn", onClick: () => setOpen(true), children: title }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -11029,21 +11029,21 @@ function ModelLicenses({
         open,
         title,
         subtitle: version ? `padmate ${version}` : void 0,
-        closeLabel: tx$j(language, "关闭关于与许可", "Close about & licenses"),
+        closeLabel: tx$k(language, "关闭关于与许可", "Close about & licenses"),
         onClose: () => setOpen(false),
         className: "page-licenses",
         children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-licenses-block", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "padmate" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: tx$j(
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: tx$k(
               language,
               "padmate 以 MIT 许可发布。",
               "padmate is released under the MIT License."
             ) })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-licenses-block", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$j(language, "3D 手柄模型", "3D controller models") }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: tx$j(
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$k(language, "3D 手柄模型", "3D controller models") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: tx$k(
               language,
               "3D 手柄素材采用 Creative Commons Attribution 4.0 International（CC BY 4.0）许可。",
               "3D controller assets are licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)."
@@ -11057,19 +11057,19 @@ function ModelLicenses({
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "page-licenses-uri", children: model.source })
             ] }, model.title)) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$j(
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$k(
               language,
               "padmate 调整了尺寸、灯光、材质与按键标签，隐藏背部拨片并添加输入反馈。Xbox、DualShock 4、Switch OLED 和 Switch 2 素材重新打包为 GLB。DualShock 4 的贴图缩小并去掉了法线贴图；Switch OLED 只保留左右两只 Joy-Con，各放进自己的坐标系并拆成命名的部件，贴图转成 WebP 并缩小，背面仍带原贴图上的标志；Switch 2 同样只保留左右两只 Joy-Con 2，拆成命名的部件，顶点量化存储，细小的触点和指示灯去掉，没有几何的 SL、SR、ZL、ZR 只留位置；DualSense 素材此前已由衍生作者拆分控件、命名并烘焙变换。",
               "padmate adjusts scale, lighting, materials and button labels, hides paddles and adds input feedback. Xbox, DualShock 4, Switch OLED and Switch 2 assets are repacked as GLB. The DualShock 4 textures are downscaled and its normal maps removed; of the Switch OLED only the two Joy-Cons are kept, each in its own frame and split into named parts, with the textures converted to WebP and downscaled, and the back still shows the logo of the original texture; of the Switch 2 likewise only the two Joy-Con 2s are kept, split into named parts with quantized vertices, the tiny contact pins and indicator dots left out, and only a position kept for SL, SR, ZL and ZR, which the model has no geometry for; the DualSense derivative previously split and named controls and baked transforms."
             ) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$j(
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$k(
               language,
               "素材按许可条款原样提供，不附带担保。这些是独立作者作品，非微软、索尼或任天堂官方素材，不表示其认可本项目。",
               "Assets are provided as-is, without warranties, under the license terms. These independent works are not official Microsoft, Sony or Nintendo assets and do not imply endorsement."
             ) })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-licenses-block", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$j(language, "按键图标", "Button icons") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: tx$k(language, "按键图标", "Button icons") }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "page-licenses-models", children: iconSets.map((set) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "page-licenses-model", children: [
                 set.title,
@@ -11079,13 +11079,13 @@ function ModelLicenses({
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "page-licenses-uri", children: set.source }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "page-licenses-note", children: set.license })
             ] }, set.title)) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$j(
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "page-licenses-note", children: tx$k(
               language,
               "摇杆旋转和“任意方向”的图标取自 PromptFont 的字形，其余按键图标取自 Kenney 的 Input Prompts。padmate 只保留了图形，颜色随界面变化。",
               "The icons of a stick turning or pushed in any direction are PromptFont glyphs; the other button icons are from Kenney's Input Prompts. padmate keeps only the shapes and colours them with the interface."
             ) }),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("details", { className: "page-licenses-text", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("summary", { children: tx$j(
+              /* @__PURE__ */ jsxRuntimeExports.jsx("summary", { children: tx$k(
                 language,
                 "SIL Open Font License 1.1 全文",
                 "Full text of the SIL Open Font License 1.1"
@@ -11098,7 +11098,7 @@ function ModelLicenses({
     )
   ] });
 }
-const tx$i = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$j = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function ResetMappingDialog({
   device,
   language,
@@ -11106,7 +11106,7 @@ function ResetMappingDialog({
   refresh,
   onClose
 }) {
-  const t = (zh2, en2) => tx$i(language, zh2, en2);
+  const t = (zh2, en2) => tx$j(language, zh2, en2);
   const [busy, setBusy] = reactExports.useState(false);
   const [failure, setFailure] = reactExports.useState("");
   const cancel = reactExports.useRef(null);
@@ -11322,11 +11322,11 @@ function useJoyCon2(api2) {
   }, [api2]);
   return { status, apply };
 }
-const tx$h = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$i = (language, zh2, en2) => language === "en" ? en2 : zh2;
 const NOT_REMEMBERED = -32004;
 function padName(side, language) {
-  const hand = side === "L" ? tx$h(language, "左", "left") : tx$h(language, "右", "right");
-  return tx$h(language, `Joy-Con 2（${hand}）`, `Joy-Con 2 (${hand})`);
+  const hand = side === "L" ? tx$i(language, "左", "left") : tx$i(language, "右", "right");
+  return tx$i(language, `Joy-Con 2（${hand}）`, `Joy-Con 2 (${hand})`);
 }
 function JoyCon2Section({
   api: api2,
@@ -11335,7 +11335,7 @@ function JoyCon2Section({
   disabled,
   onAutoConnect
 }) {
-  const t = (zh2, en2) => tx$h(language, zh2, en2);
+  const t = (zh2, en2) => tx$i(language, zh2, en2);
   const { status, apply } = useJoyCon2(api2);
   const [pairing, setPairing] = reactExports.useState(null);
   const [now, setNow] = reactExports.useState(() => Date.now());
@@ -11548,13 +11548,13 @@ function JoyCon2Section({
     )
   ] });
 }
-const tx$g = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$h = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function OverlaySection({
   language,
   settings,
   onChange
 }) {
-  const t = (zh2, en2) => tx$g(language, zh2, en2);
+  const t = (zh2, en2) => tx$h(language, zh2, en2);
   const opacityId = reactExports.useId();
   const fill = (settings.opacity - overlayOpacityMin) / (overlayOpacityMax - overlayOpacityMin) * 100;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-section", "data-testid": "overlay-settings", children: [
@@ -11614,7 +11614,7 @@ function OverlaySection({
     ] })
   ] });
 }
-const tx$f = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$g = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function versionText(version) {
   if (!version) return "";
   return /^\d/.test(version) ? `v${version}` : version;
@@ -11632,7 +11632,7 @@ function SettingsPage({
   onEntryFocused
 }) {
   const language = state.language;
-  const t = (zh2, en2) => tx$f(language, zh2, en2);
+  const t = (zh2, en2) => tx$g(language, zh2, en2);
   const languageId = reactExports.useId();
   const gapId = reactExports.useId();
   const gapHintId = reactExports.useId();
@@ -12022,6 +12022,24 @@ function SettingsPage({
             )
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "row", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "row-text", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-title", children: t("更新", "Updates") }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-hint", children: t(
+                "只提示新版本，不会自动下载、安装或重启；下载在浏览器里完成。",
+                "Only tells you when a new version exists. Nothing is downloaded, installed, or restarted automatically; downloading happens in your browser."
+              ) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                className: "btn",
+                onClick: () => void state.api.checkForUpdate(),
+                children: t("检查更新", "Check for updates")
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "row", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "row-text", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "row-title", children: version ? `padmate ${version}` : "padmate" }) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx(ModelLicenses, { language, version })
           ] })
@@ -12366,7 +12384,7 @@ function startFailureText(failure, language) {
       );
   }
 }
-const tx$e = (language, zh2, en2) => language === "en" ? en2 : zh2;
+const tx$f = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function StartFailure({
   api: api2,
   failure,
@@ -12391,7 +12409,7 @@ function StartFailure({
       "ul",
       {
         className: "start-failure-more",
-        "aria-label": tx$e(language, "其他错误", "More errors"),
+        "aria-label": tx$f(language, "其他错误", "More errors"),
         children: text2.more.map((line, index) => (
           // Lines can repeat; their order is their identity.
           // biome-ignore lint/suspicious/noArrayIndexKey: Fixed list.
@@ -12410,7 +12428,7 @@ function StartFailure({
             setProblem("");
             void api2.openStartFolder().catch(
               () => setProblem(
-                tx$e(
+                tx$f(
                   language,
                   "无法打开文件夹。",
                   "Could not open the folder."
@@ -12420,7 +12438,7 @@ function StartFailure({
           },
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "folder", size: 15, stroke: 2 }),
-            tx$e(language, "打开文件夹", "Open folder")
+            tx$f(language, "打开文件夹", "Open folder")
           ]
         }
       ),
@@ -12438,7 +12456,7 @@ function StartFailure({
           },
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "refresh", size: 15, stroke: 2 }),
-            retrying ? tx$e(language, "正在重试…", "Retrying…") : tx$e(language, "重试", "Retry")
+            retrying ? tx$f(language, "正在重试…", "Retrying…") : tx$f(language, "重试", "Retry")
           ]
         }
       ),
@@ -12449,11 +12467,242 @@ function StartFailure({
           className: "btn",
           onClick: () => void api2.quit().catch(() => {
           }),
-          children: tx$e(language, "退出", "Quit")
+          children: tx$f(language, "退出", "Quit")
         }
       )
     ] })
   ] }) });
+}
+let running = 0;
+const listeners = /* @__PURE__ */ new Set();
+function notify() {
+  for (const listener of [...listeners]) listener();
+}
+function holdCapture() {
+  let held = true;
+  running += 1;
+  notify();
+  return () => {
+    if (!held) return;
+    held = false;
+    running -= 1;
+    notify();
+  };
+}
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+function useCaptureRunning() {
+  return reactExports.useSyncExternalStore(
+    subscribe,
+    () => running > 0,
+    () => false
+  );
+}
+const initialUpdateState = {
+  supported: false,
+  autoCheck: true,
+  phase: "idle",
+  version: "",
+  percent: 0,
+  dialog: "none",
+  errorCode: ""
+};
+function useUpdateState(api2) {
+  const [state, setState] = reactExports.useState(initialUpdateState);
+  const pushed2 = reactExports.useRef(false);
+  reactExports.useEffect(() => {
+    let alive = true;
+    pushed2.current = false;
+    const stop = api2.onUpdateState((next) => {
+      if (!alive) return;
+      pushed2.current = true;
+      setState(next);
+    });
+    api2.getUpdateState().then((read2) => {
+      if (alive && !pushed2.current) setState(read2);
+    }).catch(() => {
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [api2]);
+  const run = reactExports.useCallback((call) => {
+    call.catch(() => {
+    });
+  }, []);
+  return { state, run };
+}
+const tx$e = (language, zh2, en2) => language === "en" ? en2 : zh2;
+function UpdateDialogs({
+  api: api2,
+  language
+}) {
+  const { state, run } = useUpdateState(api2);
+  const t = (zh2, en2) => tx$e(language, zh2, en2);
+  const capturing2 = useCaptureRunning();
+  const kind = state.supported && !capturing2 ? state.dialog : "none";
+  const first = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    if (kind !== "none") first.current?.focus();
+  }, [kind]);
+  const later = () => run(api2.dismissUpdate("later"));
+  const manualDownload = /* @__PURE__ */ jsxRuntimeExports.jsx(
+    "button",
+    {
+      type: "button",
+      className: "update-link",
+      onClick: () => run(api2.openManualDownload()),
+      children: t("手动下载", "Download manually")
+    }
+  );
+  const version = state.version;
+  const ok = /* @__PURE__ */ jsxRuntimeExports.jsx("button", { ref: first, type: "button", className: "btn-primary", onClick: later, children: t("确定", "OK") });
+  const failure = (text2) => /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: text2 }),
+    manualDownload
+  ] });
+  const done2 = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "spacer" }),
+    ok
+  ] });
+  let title = "";
+  let body = null;
+  let footer = null;
+  switch (kind) {
+    case "none":
+      break;
+    case "available":
+      title = t("有新版本", "A new version is available");
+      body = /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: t(
+        `发现新版本 padmate ${version}。点击“查看发布页”会打开 GitHub，由你手动下载安装；padmate lite 不会自动下载或重启。`,
+        `padmate ${version} is available. “View release page” opens GitHub so you can download it yourself; padmate lite never downloads or restarts automatically.`
+      ) });
+      footer = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "spacer" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { ref: first, type: "button", className: "btn", onClick: later, children: t("以后再说", "Later") }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            className: "btn-primary",
+            onClick: () => {
+              run(api2.openManualDownload());
+              run(api2.dismissUpdate("later"));
+            },
+            children: t("查看发布页", "View release page")
+          }
+        )
+      ] });
+      break;
+    case "downloading":
+      title = t("正在下载", "Downloading");
+      body = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: t(
+          `正在下载 padmate ${version}…`,
+          `Downloading padmate ${version}…`
+        ) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "update-progress", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "progress",
+            {
+              max: 100,
+              value: state.percent,
+              "aria-label": t("下载进度", "Download progress"),
+              "aria-valuemin": 0,
+              "aria-valuemax": 100,
+              "aria-valuenow": state.percent
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "update-percent", children: [
+            state.percent,
+            "%"
+          ] })
+        ] })
+      ] });
+      footer = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "spacer" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { ref: first, type: "button", className: "btn", onClick: later, children: t("隐藏", "Hide") })
+      ] });
+      break;
+    case "downloaded":
+      title = t("下载完成", "Download complete");
+      body = /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: t(
+        `padmate ${version} 已下载。安装时映射会停一会儿，装好后 padmate 会自动重新打开。`,
+        `padmate ${version} is downloaded. Mapping stops for a moment during the install, and padmate opens again by itself when it is done.`
+      ) });
+      footer = /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "spacer" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { ref: first, type: "button", className: "btn", onClick: later, children: t("以后再说", "Later") }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            className: "btn-primary",
+            onClick: () => run(api2.installUpdate()),
+            children: t("重启并安装", "Restart and install")
+          }
+        )
+      ] });
+      break;
+    case "installing":
+      title = t("正在安装", "Installing");
+      body = /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: t(
+        `padmate 正在重启并安装 ${version}…`,
+        `padmate is restarting to install ${version}…`
+      ) });
+      break;
+    case "upToDate":
+      title = t("已是最新版本", "Up to date");
+      body = /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "dialog-text", children: t("已是最新版本。", "You have the latest version.") });
+      footer = done2;
+      break;
+    case "checkFailed":
+      title = t("无法检查更新", "Could not check for updates");
+      body = failure(
+        t(
+          "请检查网络连接后再试，或手动下载最新版本。",
+          "Check your connection and try again, or download the latest version by hand."
+        )
+      );
+      footer = done2;
+      break;
+    case "downloadFailed":
+      title = t("无法下载更新", "Could not download the update");
+      body = failure(
+        t(
+          "下载没有完成，或文件没有通过校验。可以稍后再试，或手动下载。",
+          "The download did not finish, or the file failed its check. Try again later, or download it by hand."
+        )
+      );
+      footer = done2;
+      break;
+    case "installFailed":
+      title = t("无法安装更新", "Could not install the update");
+      body = failure(
+        t(
+          "安装程序没有启动，padmate 仍在运行。可以稍后再试，或手动下载。",
+          "The installer did not start, and padmate is still running. Try again later, or download it by hand."
+        )
+      );
+      footer = done2;
+      break;
+  }
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    Dialog,
+    {
+      open: kind !== "none",
+      title,
+      closeLabel: t("关闭", "Close"),
+      closeDisabled: kind === "installing",
+      onClose: later,
+      className: "confirm-dialog update-dialog",
+      footer,
+      children: body
+    }
+  );
 }
 const tx$d = (language, zh2, en2) => language === "en" ? en2 : zh2;
 function effectiveView(view2, pad, functionKey) {
@@ -49014,19 +49263,6 @@ function hasAny(binding) {
 function hasKeys(binding) {
   return usedGestures(binding).length > 0;
 }
-const listeners = /* @__PURE__ */ new Set();
-function notify() {
-  for (const listener of [...listeners]) listener();
-}
-function holdCapture() {
-  let held = true;
-  notify();
-  return () => {
-    if (!held) return;
-    held = false;
-    notify();
-  };
-}
 const MAX_CAPTURE_KEYS = 3;
 const done = (chord) => ({ done: true, chord });
 const wait = (shown) => ({ done: false, shown });
@@ -55562,8 +55798,8 @@ function ProfileMenu({
   );
   const active = activeProfileId(state);
   const entry = state.profiles.find((profile) => profile.id === active);
-  const running = active || state.profilesError ? state.status?.slots.find((slot) => slot.device === state.selectedDevice)?.profile : "";
-  const name = (isDefaultProfile(active) ? defaultProfileName(language) : "") || draft?.name || running || (entry ? profileName(entry, language) : active) || tx(language, "未启用配置", "No profile");
+  const running2 = active || state.profilesError ? state.status?.slots.find((slot) => slot.device === state.selectedDevice)?.profile : "";
+  const name = (isDefaultProfile(active) ? defaultProfileName(language) : "") || draft?.name || running2 || (entry ? profileName(entry, language) : active) || tx(language, "未启用配置", "No profile");
   const switching = profileSwitchEntries(state, language, onActivate);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     MenuButton,
@@ -56197,7 +56433,8 @@ function App({ store }) {
         api: state.api,
         onConfirm: () => void state.acknowledgeConfigRepair()
       }
-    )
+    ),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(UpdateDialogs, { api: state.api, language })
   ] });
 }
 const root = document.getElementById("root");

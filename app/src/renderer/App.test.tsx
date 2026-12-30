@@ -861,7 +861,7 @@ describe("settings page", () => {
   });
 
   it("keeps settings to short rows without explanations", async () => {
-    setup();
+    const { api } = setup();
     await openPage("设置");
     const text = pageText();
     for (const removed of [
@@ -879,7 +879,7 @@ describe("settings page", () => {
       .closest("section") as HTMLElement;
     expect(
       [...about.querySelectorAll(".row-title")].map((row) => row.textContent),
-    ).toEqual(["诊断", "padmate v0.10.0"]);
+    ).toEqual(["诊断", "更新", "padmate v0.10.0"]);
     expect(
       within(about).queryByRole("button", { name: "查看日志" }),
     ).toBeNull();
@@ -889,6 +889,11 @@ describe("settings page", () => {
     expect(
       within(about).getByRole("button", { name: "关于与许可" }),
     ).toBeTruthy();
+    expect(
+      within(about).getByRole("button", { name: "检查更新" }),
+    ).toBeTruthy();
+    fireEvent.click(within(about).getByRole("button", { name: "检查更新" }));
+    expect(api.checkForUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("opens the diagnostics inside Settings, next to the logs, and goes back with the back control or Escape", async () => {

@@ -54,6 +54,7 @@ import {
   Switch,
 } from "./ui/controls";
 import { Icon, type IconName } from "./ui/Icon";
+import { UpdateDialogs } from "./update/UpdateDialogs";
 import { BindingsListDialog } from "./workspace/BindingsListDialog";
 import { ControllerWorkspace } from "./workspace/ControllerWorkspace";
 import { useSheetExport } from "./workspace/sheet-export";
@@ -985,6 +986,7 @@ export function App({ store }: { store: PadmateStore }) {
         api={state.api}
         onConfirm={() => void state.acknowledgeConfigRepair()}
       />
+      <UpdateDialogs api={state.api} language={language} />
     </div>
   );
 }

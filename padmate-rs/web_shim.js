@@ -76,6 +76,7 @@
         }
       } else if (msg.event === "event") {
         emit("event", { topic: msg.topic, data: msg.data });
+        if (msg.topic === "update") emit("update", msg.data);
       } else if (msg.event === "connection") {
         emit("connection", msg.connection);
       }
@@ -364,13 +365,13 @@
 
   // ---- defaults for daemon features the small mapper does not provide -----
   const UPDATE_IDLE = {
-    supported: false,
+    supported: true,
     phase: "idle",
     autoCheck: true,
-    currentVersion: "0.2.6",
     version: "",
     percent: 0,
-    error: "",
+    dialog: "none",
+    errorCode: "",
   };
   const PADS_EMPTY = {
     revision: "",
@@ -473,12 +474,16 @@
     // Startup is provided by the lite host through the HKCU Run key.
     getStartup: () => call("getStartup", []),
     setStartup: (enabled) => call("setStartup", [enabled]),
-    getUpdateState: () => Promise.resolve(UPDATE_IDLE),
-    checkForUpdate: () => Promise.resolve(UPDATE_IDLE),
-    downloadUpdate: () => Promise.resolve(UPDATE_IDLE),
-    installUpdate: () => Promise.resolve(UPDATE_IDLE),
-    skipUpdate: () => Promise.resolve(UPDATE_IDLE),
-    dismissUpdate: () => Promise.resolve(UPDATE_IDLE),
+    // Prompt-only updater: the host checks GitHub and opens the release page;
+    // nothing is downloaded, installed, or restarted by padmate lite itself.
+    getUpdateState: () => call("getUpdateState", []),
+    checkForUpdate: () => call("checkForUpdate", []),
+    downloadUpdate: () => call("getUpdateState", []),
+    installUpdate: () => Promise.resolve({ dryRun: false }),
+    skipUpdate: () => call("dismissUpdate", ["skip"]),
+    dismissUpdate: (choice) => call("dismissUpdate", [choice]),
+    setAutoUpdate: (enabled) => call("setAutoUpdate", [enabled]),
+    openManualDownload: () => call("openManualDownload", []).then(() => undefined),
     onUpdateState: (cb) => subscribe("update", cb),
     getLatency: nullAsync,
     setSendToPadmate: () => Promise.resolve({ sendToOwnWindow: false, localDryRun: false }),
