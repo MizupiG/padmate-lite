@@ -3012,11 +3012,7 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   background:
-    radial-gradient(
-      circle at 22% 20%,
-      var(--brand-soft),
-      transparent 42%
-    ),
+    radial-gradient(circle at 22% 20%, var(--brand-soft), transparent 42%),
     linear-gradient(140deg, #1b2731 0%, #0e141b 58%, #131c25 100%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
   cursor: crosshair;
@@ -3121,6 +3117,11 @@
   min-width: 150px;
   font-size: 11.5px;
   color: var(--text-3);
+}
+.wheel-blur-slider {
+  flex: 0 1 360px;
+  max-width: 480px;
+  min-width: 220px;
 }
 .wheel-position-slider input {
   flex: 1;

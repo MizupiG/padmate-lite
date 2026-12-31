@@ -112,7 +112,7 @@ if ($makensis -and (Test-Path -LiteralPath $nsi)) {
         Write-Host "installer build failed ($nsisCode)"
         exit $nsisCode
     }
-    $setup = Join-Path $dist 'padmate-lite-0.2.9-setup.exe'
+    $setup = Join-Path $dist 'padmate-lite-0.2.10-setup.exe'
     Write-Host ("built installer: {0} ({1} bytes)" -f $setup, (Get-Item -LiteralPath $setup).Length)
 } else {
     Write-Host "installer skipped: makensis or installer.nsi not found"

@@ -54,11 +54,6 @@ const HUB_R: f32 = 27.0;
 const LABEL_R: f32 = 52.0;
 const HUD_CLASS: &str = "PadmateLiteRadialHud";
 const PIXEL_FORMAT_PARGB: i32 = 0x000E200B;
-// Two box-blur passes at this logical radius approximate the Gaussian blur in
-// the effect mockups. The tile itself is opaque after blurring: the perceived
-// see-through effect comes from the blurred snapshot, not from compositing
-// the live desktop beneath the HUD.
-const BLUR_RADIUS_LOGICAL: f32 = 19.0;
 
 // Active wedge picks up the padmate lite icon gradient (blue → violet) and
 // white lettering, matching the blue-violet app icon.
@@ -184,6 +179,7 @@ pub struct RadialHud {
     token: usize,
     surface: Option<Surface>,
     layout: Option<Layout>,
+    blur: Option<f64>,
     backdrop: Option<Vec<u32>>,
     last: Option<(WheelHud, RadialConfig)>,
     shown: bool,
@@ -245,6 +241,7 @@ impl RadialHud {
                 token,
                 surface: None,
                 layout: None,
+                blur: None,
                 backdrop: None,
                 last: None,
                 shown: false,
@@ -261,6 +258,7 @@ impl RadialHud {
         }
         self.last = None;
         self.layout = None;
+        self.blur = None;
         self.surface = None;
         self.backdrop = None;
     }
@@ -275,7 +273,7 @@ impl RadialHud {
         }
         unsafe {
             let layout = compute_layout(&cfg);
-            let relayout = self.layout != Some(layout);
+            let relayout = self.layout != Some(layout) || self.blur != Some(cfg.blur);
             if relayout {
                 if self.shown {
                     ShowWindow(self.hwnd, SW_HIDE);
@@ -286,11 +284,17 @@ impl RadialHud {
                 if let Some(surface) = self.surface.as_ref() {
                     if let Some(pixels) = capture_screen(&surface, layout.x, layout.y) {
                         let radius =
-                            ((BLUR_RADIUS_LOGICAL * layout.scale).round() as usize).max(3);
-                        self.backdrop = Some(blur_backdrop(pixels, surface.width as usize, surface.height as usize, radius));
+                            (cfg.blur.clamp(0.0, 30.0) as f32 * layout.scale).round() as usize;
+                        self.backdrop = Some(blur_backdrop(
+                            pixels,
+                            surface.width as usize,
+                            surface.height as usize,
+                            radius,
+                        ));
                     }
                 }
                 self.layout = Some(layout);
+                self.blur = Some(cfg.blur);
                 if self.surface.is_some() {
                     SetWindowPos(
                         self.hwnd,
@@ -497,6 +501,9 @@ fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usiz
     if width == 0 || height == 0 || pixels.len() != width * height {
         return pixels;
     }
+    if radius == 0 {
+        return pixels;
+    }
     let r = radius.min(width / 2).min(height / 2).max(1);
     let mut tmp = vec![0u32; pixels.len()];
     for _ in 0..2 {
@@ -590,6 +597,29 @@ fn grain_noise(x: usize, y: usize, seed: u32) -> f32 {
     (n & 0xFFFF) as f32 / 65535.0
 }
 
+/// Anti-aliased coverage of the rounded card at a device pixel centre.
+///
+/// GDI+ clipping is pixel-aligned, so cutting the glass out with a clip path
+/// leaves a jagged edge. We keep the glass full-size and give each pixel an
+/// alpha from the signed distance to the card outline instead; GDI+ then
+/// composites that pre-multiplied bitmap smoothly onto the layered window.
+fn rounded_card_coverage(x: usize, y: usize, scale: f32) -> f32 {
+    if scale <= 0.0 {
+        return 0.0;
+    }
+    let px = (x as f32 + 0.5) / scale;
+    let py = (y as f32 + 0.5) / scale;
+    let half_w = CARD_W / 2.0;
+    let half_h = CARD_H / 2.0;
+    let radius = CARD_RADIUS;
+    let qx = (px - (CARD_X + half_w)).abs() - (half_w - radius);
+    let qy = (py - (CARD_Y + half_h)).abs() - (half_h - radius);
+    let outside = qx.max(0.0).hypot(qy.max(0.0));
+    let signed_distance = outside + qx.max(qy).min(0.0) - radius;
+    // One device pixel wide linear ramp across the outline.
+    (0.5 - signed_distance * scale).clamp(0.0, 1.0)
+}
+
 /// Turn a blurred, opaque backdrop into the finished glass tile for one
 /// material. This follows the mockup pipeline: tint gradient along the
 /// diagonal, soft top-left sheen, then a subtle luminance grain.
@@ -652,10 +682,16 @@ fn frosted_glass(
                     b += noise;
                 }
             }
-            out[idx] = 0xFF00_0000
-                | ((r.clamp(0.0, 255.0).round() as u32) << 16)
-                | ((g.clamp(0.0, 255.0).round() as u32) << 8)
-                | (b.clamp(0.0, 255.0).round() as u32);
+            let coverage = rounded_card_coverage(x, y, scale);
+            let alpha = (coverage * 255.0).round() as u32;
+            out[idx] = if alpha == 0 {
+                0
+            } else {
+                let r = (r.clamp(0.0, 255.0) * coverage).round() as u32;
+                let g = (g.clamp(0.0, 255.0) * coverage).round() as u32;
+                let b = (b.clamp(0.0, 255.0) * coverage).round() as u32;
+                (alpha << 24) | (r << 16) | (g << 8) | b
+            };
         }
     }
     out
@@ -1057,14 +1093,11 @@ fn render(
             }
         };
 
-        let clip = round_rect_path(CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS);
-        // Frosted glass, with NO outer shadow: the tile is an opaque composite
-        // (blurred desktop + tint gradient + sheen + fine grain) clipped to the
-        // rounded card. Paint it as an image so the software material pass and
-        // GDI+ anti-aliased clip combine cleanly.
-        if !clip.is_null() {
-            GdipSetClipPath(g, clip, CombineModeReplace);
-        }
+        // Frosted glass, with NO outer shadow: the tile is a composite of the
+        // blurred desktop + tint gradient + sheen + fine grain. Its rounded
+        // outline is an anti-aliased coverage mask in the bitmap's alpha
+        // channel (GDI+ clip paths themselves are pixel-aligned, which left a
+        // jagged border).
         let fallback_color = match material {
             RadialMaterial::Light => 0xFF7E_8C9A,
             RadialMaterial::Dark => 0xFF20_2A36,
@@ -1113,10 +1146,6 @@ fn render(
                 CARD_H,
                 CARD_RADIUS,
             );
-        }
-        GdipResetClip(g);
-        if !clip.is_null() {
-            GdipDeletePath(clip);
         }
         stroke_round_rect(
             g,
@@ -1320,14 +1349,34 @@ mod tests {
     }
 
     #[test]
-    fn glass_composite_leaves_pixels_outside_the_card_untouched() {
+    fn glass_composite_is_transparent_outside_the_rounded_card() {
         let (width, height) = (100usize, 100usize);
         let src = vec![0xFF40_5060u32; width * height];
         for material in [RadialMaterial::Light, RadialMaterial::Dark] {
             let out = frosted_glass(&src, width, height, 1.0, material);
-            // (10, 10) is outside the rounded card. With the old soft shadow
-            // these pixels were darkened; the shadowless glass must keep them.
-            assert_eq!(out[10 * width + 10], src[10 * width + 10]);
+            assert_eq!(out[10 * width + 10], 0);
+            assert_eq!(out[50 * width + 50] >> 24, 0xFF);
+        }
+    }
+
+    #[test]
+    fn rounded_card_edges_have_soft_coverage() {
+        // At 1.2x the left edge lands between device pixels, so the boundary
+        // pixel must be partially transparent rather than hard-cut.
+        let edge = rounded_card_coverage(19, 120, 1.2);
+        assert!(edge > 0.0 && edge < 1.0, "edge coverage was {edge}");
+        assert_eq!(rounded_card_coverage(245, 245, 1.2), 0.0);
+        assert!(rounded_card_coverage(70, 100, 1.2) > 0.999);
+    }
+
+    #[test]
+    fn zero_blur_radius_leaves_the_backdrop_untouched() {
+        let src = vec![0xFF12_3456u32; 9];
+        let out = blur_backdrop(src.clone(), 3, 3, 0);
+        assert_eq!(out, src);
+        for radius in [1usize, 3] {
+            let out = blur_backdrop(vec![0xFF12_3456u32; 25], 5, 5, radius);
+            assert_eq!(out.len(), 25);
         }
     }
 }

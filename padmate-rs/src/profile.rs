@@ -86,6 +86,11 @@ impl RadialMaterial {
     }
 }
 
+/// Backdrop blur range, in logical pixels of the 312x340 design (0 = sharp).
+pub const RADIAL_BLUR_MIN: f64 = 0.0;
+pub const RADIAL_BLUR_MAX: f64 = 30.0;
+pub const RADIAL_BLUR_DEFAULT: f64 = 10.0;
+
 /// Visual settings for the native radial menu. Stored separately from
 /// config.json so saving a profile/config from the original renderer never
 /// drops these options.
@@ -108,6 +113,8 @@ pub struct RadialConfig {
     pub size: f64,
     /// Frosted-glass material: "light" (the default) or "dark".
     pub material: RadialMaterial,
+    /// Backdrop blur radius in logical pixels (0 = no blur, max 30).
+    pub blur: f64,
 }
 
 impl Default for RadialConfig {
@@ -119,6 +126,7 @@ impl Default for RadialConfig {
             rotation: 0,
             size: 0.7,
             material: RadialMaterial::Light,
+            blur: RADIAL_BLUR_DEFAULT,
         }
     }
 }
@@ -154,6 +162,11 @@ impl RadialConfig {
                 _ => cfg.material,
             };
         }
+        if let Some(blur) = v.get("blur").and_then(|x| x.as_f64()) {
+            if blur.is_finite() {
+                cfg.blur = blur.clamp(RADIAL_BLUR_MIN, RADIAL_BLUR_MAX);
+            }
+        }
         cfg
     }
 
@@ -165,6 +178,7 @@ impl RadialConfig {
             "rotation": self.rotation,
             "size": self.size,
             "material": self.material.as_str(),
+            "blur": self.blur,
         })
     }
 }
@@ -1130,6 +1144,19 @@ mod tests {
             RadialConfig::from_value(&json!({"material": "unknown"})).material,
             RadialMaterial::Light
         );
+        assert_eq!(defaults.blur, RADIAL_BLUR_DEFAULT);
+        assert_eq!(
+            RadialConfig::from_value(&json!({"blur": 99.0})).blur,
+            RADIAL_BLUR_MAX
+        );
+        assert_eq!(
+            RadialConfig::from_value(&json!({"blur": -4.0})).blur,
+            RADIAL_BLUR_MIN
+        );
+        assert_eq!(RadialConfig::from_value(&json!({"blur": 0.0})).blur, 0.0);
+        let blurry = RadialConfig::from_value(&json!({"blur": 17.0}));
+        assert_eq!(blurry.blur, 17.0);
+        assert_eq!(RadialConfig::from_value(&blurry.to_json()).blur, 17.0);
     }
 
     #[test]

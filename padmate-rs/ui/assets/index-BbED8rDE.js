@@ -54048,26 +54048,32 @@ const dirName = (dir, language) => {
 const RADIAL_SIZE_MIN = 0.6;
 const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
+const RADIAL_BLUR_MIN = 0;
+const RADIAL_BLUR_MAX = 30;
+const RADIAL_BLUR_DEFAULT = 10;
 const DEFAULT_RADIAL = {
   enabled: true,
   material: "light",
   x: 0.5,
   y: 0.5,
   rotation: 0,
-  size: RADIAL_SIZE_DEFAULT
+  size: RADIAL_SIZE_DEFAULT,
+  blur: RADIAL_BLUR_DEFAULT
 };
 const radialApi = () => window.padmate;
 const normaliseRadial = (value) => {
   const rotation = Number.isFinite(value.rotation) ? (Math.round(value.rotation ?? 0) % 360 + 360) % 360 : 0;
   const clamp2 = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 0.5;
   const clampSize = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number)) : RADIAL_SIZE_DEFAULT;
+  const clampBlur = (number) => typeof number === "number" && Number.isFinite(number) ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number))) : RADIAL_BLUR_DEFAULT;
   return {
     enabled: value.enabled !== false,
     material: value.material === "dark" ? "dark" : "light",
     x: clamp2(value.x),
     y: clamp2(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
-    size: clampSize(value.size)
+    size: clampSize(value.size),
+    blur: clampBlur(value.blur)
   };
 };
 const clampPosition = (value) => Math.min(1, Math.max(0, value));
@@ -54622,6 +54628,29 @@ function WheelWorkspace({
                   language,
                   "浅色磨砂是乳白玻璃配深色文字，烟熏磨砂延续深色界面配白色文字；两种材质都没有外圈阴影，切换后立即生效。",
                   "Light frosted is milky glass with dark text; smoky frosted keeps the dark interface with white text. Both are shadowless and switch immediately."
+                ) })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "背景模糊", "Backdrop blur") }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "wheel-position-slider wheel-blur-slider", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "input",
+                    {
+                      type: "range",
+                      min: RADIAL_BLUR_MIN,
+                      max: RADIAL_BLUR_MAX,
+                      step: 1,
+                      value: radial.blur,
+                      "aria-label": tx$5(language, "背景模糊程度", "Backdrop blur amount"),
+                      onChange: (event) => updateRadial({ blur: Number(event.currentTarget.value) })
+                    }
+                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("output", { children: radial.blur === 0 ? tx$5(language, "关闭", "Off") : `${radial.blur} px` })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
+                  language,
+                  "调整磨砂玻璃背后的模糊程度，0 为关闭，默认 10；数值越大背景越柔和，并会随轮盘大小缩放。背景图仍是打开菜单时截取的那一帧，暂不实时刷新。",
+                  "Adjusts how much the glass blurs the backdrop. 0 turns it off; the default is 10. Larger values are softer and scale with the wheel size. The backdrop is still the single frame captured when the menu opens, not a live view yet."
                 ) })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [

@@ -57,11 +57,16 @@ type RadialConfig = {
   rotation: number;
   /** Scale of the menu relative to its design size (0.6 to 1.5). */
   size: number;
+  /** Backdrop blur radius in logical pixels; 0 turns it off. */
+  blur: number;
 };
 
 const RADIAL_SIZE_MIN = 0.6;
 const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
+const RADIAL_BLUR_MIN = 0;
+const RADIAL_BLUR_MAX = 30;
+const RADIAL_BLUR_DEFAULT = 10;
 
 const DEFAULT_RADIAL: RadialConfig = {
   enabled: true,
@@ -70,6 +75,7 @@ const DEFAULT_RADIAL: RadialConfig = {
   y: 0.5,
   rotation: 0,
   size: RADIAL_SIZE_DEFAULT,
+  blur: RADIAL_BLUR_DEFAULT,
 };
 
 type RadialApi = {
@@ -92,6 +98,10 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     typeof number === "number" && Number.isFinite(number)
       ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number))
       : RADIAL_SIZE_DEFAULT;
+  const clampBlur = (number: unknown) =>
+    typeof number === "number" && Number.isFinite(number)
+      ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number)))
+      : RADIAL_BLUR_DEFAULT;
   return {
     enabled: value.enabled !== false,
     material: value.material === "dark" ? "dark" : "light",
@@ -99,6 +109,7 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     y: clamp(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
     size: clampSize(value.size),
+    blur: clampBlur(value.blur),
   };
 };
 
@@ -714,6 +725,36 @@ export function WheelWorkspace({
               language,
               "浅色磨砂是乳白玻璃配深色文字，烟熏磨砂延续深色界面配白色文字；两种材质都没有外圈阴影，切换后立即生效。",
               "Light frosted is milky glass with dark text; smoky frosted keeps the dark interface with white text. Both are shadowless and switch immediately.",
+            )}
+          </p>
+        </div>
+        <div className="wheel-setting-row">
+          <span className="wheel-setting-label">
+            {tx(language, "背景模糊", "Backdrop blur")}
+          </span>
+          <label className="wheel-position-slider wheel-blur-slider">
+            <input
+              type="range"
+              min={RADIAL_BLUR_MIN}
+              max={RADIAL_BLUR_MAX}
+              step={1}
+              value={radial.blur}
+              aria-label={tx(language, "背景模糊程度", "Backdrop blur amount")}
+              onChange={(event) =>
+                updateRadial({ blur: Number(event.currentTarget.value) })
+              }
+            />
+            <output>
+              {radial.blur === 0
+                ? tx(language, "关闭", "Off")
+                : `${radial.blur} px`}
+            </output>
+          </label>
+          <p className="wheel-setting-note">
+            {tx(
+              language,
+              "调整磨砂玻璃背后的模糊程度，0 为关闭，默认 10；数值越大背景越柔和，并会随轮盘大小缩放。背景图仍是打开菜单时截取的那一帧，暂不实时刷新。",
+              "Adjusts how much the glass blurs the backdrop. 0 turns it off; the default is 10. Larger values are softer and scale with the wheel size. The backdrop is still the single frame captured when the menu opens, not a live view yet.",
             )}
           </p>
         </div>
