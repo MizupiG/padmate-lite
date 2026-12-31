@@ -46,6 +46,9 @@ const CARD_Y: f32 = 16.0;
 const CARD_W: f32 = 174.0;
 const CARD_H: f32 = 190.0;
 const CARD_RADIUS: f32 = 20.0;
+// Figma-style continuous corner (the shape behind Apple's iOS squircles):
+// 0 is a plain circular corner, 0.6 smoothly joins the straight edges.
+const CARD_CORNER_SMOOTHING: f32 = 0.6;
 const WHEEL_CX: f32 = CARD_X + CARD_W / 2.0;
 const WHEEL_CY: f32 = CARD_Y + 102.5;
 const WHEEL_R: f32 = 72.0;
@@ -597,27 +600,239 @@ fn grain_noise(x: usize, y: usize, seed: u32) -> f32 {
     (n & 0xFFFF) as f32 / 65535.0
 }
 
-/// Anti-aliased coverage of the rounded card at a device pixel centre.
-///
-/// GDI+ clipping is pixel-aligned, so cutting the glass out with a clip path
-/// leaves a jagged edge. We keep the glass full-size and give each pixel an
-/// alpha from the signed distance to the card outline instead; GDI+ then
-/// composites that pre-multiplied bitmap smoothly onto the layered window.
-fn rounded_card_coverage(x: usize, y: usize, scale: f32) -> f32 {
-    if scale <= 0.0 {
-        return 0.0;
+/// Geometry of one continuous corner. With `smoothing = 0` this collapses to
+/// a plain circular arc. Positive smoothing is the Figma/iOS-style transition:
+/// two cubic Béziers whose curvature leaves the straight edge at zero, joined
+/// by a shorter central arc.
+#[derive(Clone, Copy)]
+struct CornerMetrics {
+    p: f32,
+    a: f32,
+    b: f32,
+    c: f32,
+    d: f32,
+    arc_len: f32,
+    arc_start: f32,
+    arc_sweep: f32,
+    radius: f32,
+}
+
+fn corner_metrics(width: f32, height: f32, radius: f32, smoothing: f32) -> Option<CornerMetrics> {
+    let budget = width.min(height) / 2.0;
+    let radius = radius.min(budget);
+    if radius <= 0.0 || !radius.is_finite() {
+        return None;
     }
-    let px = (x as f32 + 0.5) / scale;
-    let py = (y as f32 + 0.5) / scale;
-    let half_w = CARD_W / 2.0;
-    let half_h = CARD_H / 2.0;
-    let radius = CARD_RADIUS;
-    let qx = (px - (CARD_X + half_w)).abs() - (half_w - radius);
-    let qy = (py - (CARD_Y + half_h)).abs() - (half_h - radius);
-    let outside = qx.max(0.0).hypot(qy.max(0.0));
-    let signed_distance = outside + qx.max(qy).min(0.0) - radius;
-    // One device pixel wide linear ramp across the outline.
-    (0.5 - signed_distance * scale).clamp(0.0, 1.0)
+    let smoothing = smoothing
+        .clamp(0.0, 1.0)
+        .min((budget / radius - 1.0).max(0.0));
+    let p = (1.0 + smoothing) * radius;
+    let arc_sweep = 90.0 * (1.0 - smoothing);
+    let alpha = (90.0 - arc_sweep) / 2.0;
+    let arc_len =
+        (arc_sweep * 0.5).to_radians().sin() * radius * std::f32::consts::SQRT_2;
+    let p3_to_p4 = radius * (alpha.to_radians() / 2.0).tan();
+    let beta = 45.0 * smoothing;
+    let c = p3_to_p4 * beta.to_radians().cos();
+    let d = c * beta.to_radians().tan();
+    let b = (p - arc_len - c - d) / 3.0;
+    Some(CornerMetrics {
+        p,
+        a: 2.0 * b,
+        b,
+        c,
+        d,
+        arc_len,
+        arc_start: 270.0 + alpha,
+        arc_sweep,
+        radius,
+    })
+}
+
+fn push_cubic(
+    points: &mut Vec<(f32, f32)>,
+    p0: (f32, f32),
+    p1: (f32, f32),
+    p2: (f32, f32),
+    p3: (f32, f32),
+    steps: usize,
+) {
+    for i in 1..=steps {
+        let t = i as f32 / steps as f32;
+        let u = 1.0 - t;
+        points.push((
+            u * u * u * p0.0 + 3.0 * u * u * t * p1.0 + 3.0 * u * t * t * p2.0 + t * t * t * p3.0,
+            u * u * u * p0.1 + 3.0 * u * u * t * p1.1 + 3.0 * u * t * t * p2.1 + t * t * t * p3.1,
+        ));
+    }
+}
+
+/// Clockwise samples of the top-right corner, from the top edge to the right
+/// edge. The other three corners are mirrored copies of this curve.
+fn top_right_corner(x: f32, y: f32, w: f32, h: f32, m: &CornerMetrics) -> Vec<(f32, f32)> {
+    const CURVE_STEPS: usize = 24;
+    const ARC_STEPS: usize = 16;
+    let right = x + w;
+    let mut points = Vec::with_capacity(CURVE_STEPS * 2 + ARC_STEPS + 1);
+    let start = (right - m.p, y);
+    points.push(start);
+    push_cubic(
+        &mut points,
+        start,
+        (start.0 + m.a, y),
+        (start.0 + m.a + m.b, y),
+        (right - m.arc_len - m.d, y + m.d),
+        CURVE_STEPS,
+    );
+    let center_x = right - m.radius;
+    let center_y = y + m.radius;
+    for i in 1..=ARC_STEPS {
+        let angle = (m.arc_start + m.arc_sweep * i as f32 / ARC_STEPS as f32).to_radians();
+        points.push((
+            center_x + m.radius * angle.cos(),
+            center_y + m.radius * angle.sin(),
+        ));
+    }
+    let last = *points.last().unwrap();
+    let end = (right, y + m.p);
+    push_cubic(
+        &mut points,
+        last,
+        (right, last.1 + m.c),
+        (right, last.1 + m.b + m.c),
+        end,
+        CURVE_STEPS,
+    );
+    points
+}
+
+/// Clockwise outline of a rectangle with four continuous corners.
+fn rounded_rect_outline(x: f32, y: f32, w: f32, h: f32, radius: f32, smoothing: f32) -> Vec<(f32, f32)> {
+    let Some(m) = corner_metrics(w, h, radius, smoothing) else {
+        return vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+    };
+    let tr = top_right_corner(x, y, w, h, &m);
+    let mid_x = x + w / 2.0;
+    let mid_y = y + h / 2.0;
+    let mut outline = Vec::with_capacity(tr.len() * 4);
+    // Top-left: mirror horizontally and reverse (left edge -> top edge).
+    for &(px, py) in tr.iter().rev() {
+        outline.push((2.0 * mid_x - px, py));
+    }
+    outline.extend_from_slice(&tr);
+    // Bottom-right: mirror vertically and reverse (right edge -> bottom edge).
+    for &(px, py) in tr.iter().rev() {
+        outline.push((px, 2.0 * mid_y - py));
+    }
+    // Bottom-left: mirror both (bottom edge -> left edge).
+    for &(px, py) in &tr {
+        outline.push((2.0 * mid_x - px, 2.0 * mid_y - py));
+    }
+    outline
+}
+
+/// Anti-aliased coverage mask for the continuous-corner glass card.
+///
+/// Straight edges get exact one-pixel analytic coverage; the four corner
+/// regions use 4x4 supersampling against the same polygon that strokes the
+/// card border, so the bitmap cutout can never diverge from the GDI+ outline.
+struct CardMask {
+    outline: Vec<(f32, f32)>,
+    corner: f32,
+}
+
+impl CardMask {
+    fn new() -> Self {
+        let corner = corner_metrics(
+            CARD_W,
+            CARD_H,
+            CARD_RADIUS,
+            CARD_CORNER_SMOOTHING,
+        )
+        .map_or(0.0, |m| m.p);
+        Self {
+            outline: rounded_rect_outline(
+                CARD_X,
+                CARD_Y,
+                CARD_W,
+                CARD_H,
+                CARD_RADIUS,
+                CARD_CORNER_SMOOTHING,
+            ),
+            corner,
+        }
+    }
+
+    fn contains(&self, x: f32, y: f32) -> bool {
+        let mut inside = false;
+        let n = self.outline.len();
+        let mut j = n.saturating_sub(1);
+        for i in 0..n {
+            let (xi, yi) = self.outline[i];
+            let (xj, yj) = self.outline[j];
+            if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+            j = i;
+        }
+        inside
+    }
+
+    fn coverage(&self, px: usize, py: usize, scale: f32) -> f32 {
+        if scale <= 0.0 {
+            return 0.0;
+        }
+        let x = (px as f32 + 0.5) / scale;
+        let y = (py as f32 + 0.5) / scale;
+        let left = CARD_X;
+        let top = CARD_Y;
+        let right = CARD_X + CARD_W;
+        let bottom = CARD_Y + CARD_H;
+        let margin = 1.0 / scale;
+        let near_left = x < left + self.corner + margin;
+        let near_right = x > right - self.corner - margin;
+        let near_top = y < top + self.corner + margin;
+        let near_bottom = y > bottom - self.corner - margin;
+        if (near_left || near_right) && (near_top || near_bottom) {
+            const SAMPLES: usize = 4;
+            let mut hits = 0usize;
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let dx = (px as f32 + (sx as f32 + 0.5) / SAMPLES as f32) / scale;
+                    let dy = (py as f32 + (sy as f32 + 0.5) / SAMPLES as f32) / scale;
+                    if self.contains(dx, dy) {
+                        hits += 1;
+                    }
+                }
+            }
+            return hits as f32 / (SAMPLES * SAMPLES) as f32;
+        }
+        if x < left - margin || x > right + margin || y < top - margin || y > bottom + margin {
+            return 0.0;
+        }
+        if !near_left && !near_right && !near_top && !near_bottom {
+            return 1.0;
+        }
+        let mut coverage = 1.0f32;
+        if near_left {
+            coverage = coverage.min(((x - left) * scale + 0.5).clamp(0.0, 1.0));
+        }
+        if near_right {
+            coverage = coverage.min(((right - x) * scale + 0.5).clamp(0.0, 1.0));
+        }
+        if near_top {
+            coverage = coverage.min(((y - top) * scale + 0.5).clamp(0.0, 1.0));
+        }
+        if near_bottom {
+            coverage = coverage.min(((bottom - y) * scale + 0.5).clamp(0.0, 1.0));
+        }
+        coverage
+    }
+}
+
+#[cfg(test)]
+fn rounded_card_coverage(x: usize, y: usize, scale: f32) -> f32 {
+    CardMask::new().coverage(x, y, scale)
 }
 
 /// Turn a blurred, opaque backdrop into the finished glass tile for one
@@ -640,6 +855,7 @@ fn frosted_glass(
         RadialMaterial::Dark => 0x2026_1230_u32,
     };
     let inv = if scale > 0.0 { 1.0 / scale } else { 1.0 };
+    let mask = CardMask::new();
     let mut out = vec![0u32; count];
     for y in 0..height {
         let ly = (y as f32 + 0.5) * inv - CARD_Y;
@@ -682,7 +898,7 @@ fn frosted_glass(
                     b += noise;
                 }
             }
-            let coverage = rounded_card_coverage(x, y, scale);
+            let coverage = mask.coverage(x, y, scale);
             let alpha = (coverage * 255.0).round() as u32;
             out[idx] = if alpha == 0 {
                 0
@@ -750,15 +966,13 @@ fn round_rect_path(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {
         if GdipCreatePath(FillModeWinding, &mut path) != 0 || path.is_null() {
             return null_mut();
         }
-        let rr = r.min(w / 2.0).min(h / 2.0);
-        GdipAddPathArc(path, x, y, rr * 2.0, rr * 2.0, 180.0, 90.0);
-        GdipAddPathLine(path, x + rr, y, x + w - rr, y);
-        GdipAddPathArc(path, x + w - rr * 2.0, y, rr * 2.0, rr * 2.0, 270.0, 90.0);
-        GdipAddPathLine(path, x + w, y + rr, x + w, y + h - rr);
-        GdipAddPathArc(path, x + w - rr * 2.0, y + h - rr * 2.0, rr * 2.0, rr * 2.0, 0.0, 90.0);
-        GdipAddPathLine(path, x + w - rr, y + h, x + rr, y + h);
-        GdipAddPathArc(path, x, y + h - rr * 2.0, rr * 2.0, rr * 2.0, 90.0, 90.0);
-        GdipAddPathLine(path, x, y + h - rr, x, y + rr);
+        let outline =
+            rounded_rect_outline(x, y, w, h, r, CARD_CORNER_SMOOTHING);
+        for i in 0..outline.len() {
+            let a = outline[i];
+            let b = outline[(i + 1) % outline.len()];
+            GdipAddPathLine(path, a.0, a.1, b.0, b.1);
+        }
         GdipClosePathFigure(path);
         path
     }
@@ -1378,5 +1592,25 @@ mod tests {
             let out = blur_backdrop(vec![0xFF12_3456u32; 25], 5, 5, radius);
             assert_eq!(out.len(), 25);
         }
+    }
+
+    #[test]
+    fn continuous_corner_extends_gently_onto_the_straight_edges() {
+        let smooth = corner_metrics(CARD_W, CARD_H, CARD_RADIUS, CARD_CORNER_SMOOTHING).unwrap();
+        let circle = corner_metrics(CARD_W, CARD_H, CARD_RADIUS, 0.0).unwrap();
+        // At smoothing 0.6 the tangent leaves the straight edge 12 logical
+        // pixels earlier than a plain circular corner (32 vs 20).
+        assert!((smooth.p - 32.0).abs() < 0.01, "p was {}", smooth.p);
+        assert!((circle.p - CARD_RADIUS).abs() < 0.01);
+        assert!(smooth.a > 0.0 && smooth.b > 0.0);
+
+        let outline = rounded_rect_outline(CARD_X, CARD_Y, CARD_W, CARD_H, CARD_RADIUS, CARD_CORNER_SMOOTHING);
+        assert!(outline.iter().any(|&(x, y)| {
+            (x - (CARD_X + smooth.p)).abs() < 0.01 && (y - CARD_Y).abs() < 0.01
+        }));
+        assert_eq!(
+            outline.iter().fold((f32::MAX, f32::MAX), |m, &(x, y)| (m.0.min(x), m.1.min(y))),
+            (CARD_X, CARD_Y)
+        );
     }
 }
