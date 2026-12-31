@@ -1239,16 +1239,15 @@ impl Host {
         // The radial overlay is independent of WebView2: keep updating it
         // even when the main window is hidden in the tray.
         let hud = self.rt.wheel_hud_snapshot();
-        if hud.open {
-            let mut radial = self.radial.borrow_mut();
+        let mut radial = self.radial.borrow_mut();
+        let showing = radial.as_ref().is_some_and(|window| window.is_visible());
+        if hud.open || showing {
             if radial.is_none() {
                 *radial = RadialHud::new();
             }
             if let Some(hud_window) = radial.as_mut() {
                 hud_window.update(&hud);
             }
-        } else if self.radial.borrow().is_some() {
-            let _ = self.radial.borrow_mut().take();
         }
 
         if self.web.borrow().is_none() {
@@ -1573,7 +1572,9 @@ pub fn run() {
             UpdateWindow(hwnd);
             host.show_ui();
         }
-        SetTimer(hwnd, TICK_TIMER, 30, None);
+        // 16 ms keeps the wheel highlight within one 60 Hz frame of the
+        // controller polling loop while the idle tick itself is very cheap.
+        SetTimer(hwnd, TICK_TIMER, 16, None);
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {

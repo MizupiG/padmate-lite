@@ -184,6 +184,8 @@ pub struct RadialHud {
     layout: Option<Layout>,
     blur: Option<f64>,
     backdrop: Option<Vec<u32>>,
+    glass: Option<Vec<u32>>,
+    glass_material: Option<RadialMaterial>,
     last: Option<(WheelHud, RadialConfig)>,
     shown: bool,
 }
@@ -246,6 +248,8 @@ impl RadialHud {
                 layout: None,
                 blur: None,
                 backdrop: None,
+                glass: None,
+                glass_material: None,
                 last: None,
                 shown: false,
             })
@@ -264,6 +268,12 @@ impl RadialHud {
         self.blur = None;
         self.surface = None;
         self.backdrop = None;
+        self.glass = None;
+        self.glass_material = None;
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.shown
     }
 
     /// Paint or hide the overlay to match the latest engine snapshot.
@@ -284,6 +294,8 @@ impl RadialHud {
                 }
                 self.surface = Surface::new(layout.width, layout.height);
                 self.backdrop = None;
+                self.glass = None;
+                self.glass_material = None;
                 if let Some(surface) = self.surface.as_ref() {
                     if let Some(pixels) = capture_screen(&surface, layout.x, layout.y) {
                         let radius =
@@ -319,12 +331,32 @@ impl RadialHud {
             if !relayout && !changed && self.shown {
                 return;
             }
+            if self.glass.is_none() || self.glass_material != Some(cfg.material) {
+                let fallback_color = match cfg.material {
+                    RadialMaterial::Light => 0xFF7E_8C9A,
+                    RadialMaterial::Dark => 0xFF20_2A36,
+                };
+                let count = (surface.width as usize).saturating_mul(surface.height as usize);
+                let fallback = vec![fallback_color; count];
+                let source = match self.backdrop.as_deref() {
+                    Some(pixels) if pixels.len() == count => pixels,
+                    _ => fallback.as_slice(),
+                };
+                self.glass = Some(frosted_glass(
+                    source,
+                    surface.width as usize,
+                    surface.height as usize,
+                    layout.scale,
+                    cfg.material,
+                ));
+                self.glass_material = Some(cfg.material);
+            }
             if render(
                 surface,
                 layout.scale,
                 hud,
                 &visible,
-                self.backdrop.as_deref(),
+                self.glass.as_deref(),
                 cfg.material,
             ) {
                 let blend = BLENDFUNCTION {
@@ -828,6 +860,84 @@ impl CardMask {
         }
         coverage
     }
+
+    /// Rasterise only the four corner regions with scanline sampling. The
+    /// corner polygons have ~260 edges, so testing every sub-pixel against all
+    /// edges costs tens of milliseconds per glass tile (and every D-pad change
+    /// redraws the tile). Scanning each sub-row once and counting the four
+    /// horizontal samples per pixel gives the same 4x4 coverage far cheaper.
+    /// Non-corner pixels keep the exact analytic straight-edge coverage and
+    /// are marked with `-1.0` in the returned map.
+    fn corner_coverage_map(&self, width: usize, height: usize, scale: f32) -> Vec<f32> {
+        let mut map = vec![-1.0f32; width * height];
+        if scale <= 0.0 || self.corner <= 0.0 || width == 0 || height == 0 {
+            return map;
+        }
+        const SAMPLES: usize = 4;
+        let inv = 1.0 / scale;
+        let margin = inv;
+        let left = CARD_X;
+        let top = CARD_Y;
+        let right = CARD_X + CARD_W;
+        let bottom = CARD_Y + CARD_H;
+        let mut counts = vec![0u16; width];
+        for py in 0..height {
+            let y_center = (py as f32 + 0.5) * inv;
+            if !(y_center < top + self.corner + margin
+                || y_center > bottom - self.corner - margin)
+            {
+                continue;
+            }
+            counts.fill(0);
+            for sy in 0..SAMPLES {
+                let y = (py as f32 + (sy as f32 + 0.5) / SAMPLES as f32) * inv;
+                let n = self.outline.len();
+                let mut intersections: Vec<f32> = Vec::with_capacity(8);
+                let mut j = n.saturating_sub(1);
+                for i in 0..n {
+                    let (xi, yi) = self.outline[i];
+                    let (xj, yj) = self.outline[j];
+                    if (yi > y) != (yj > y) {
+                        intersections.push((xj - xi) * (y - yi) / (yj - yi) + xi);
+                    }
+                    j = i;
+                }
+                if intersections.len() < 2 {
+                    continue;
+                }
+                intersections.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                for span in intersections.chunks_exact(2) {
+                    let (x0, x1) = (span[0], span[1]);
+                    for px in 0..width {
+                        let x_center = (px as f32 + 0.5) * inv;
+                        if !(x_center < left + self.corner + margin
+                            || x_center > right - self.corner - margin)
+                        {
+                            continue;
+                        }
+                        let mut hits = 0u16;
+                        for sx in 0..SAMPLES {
+                            let x = (px as f32 + (sx as f32 + 0.5) / SAMPLES as f32) * inv;
+                            if x >= x0 && x <= x1 {
+                                hits += 1;
+                            }
+                        }
+                        counts[px] += hits;
+                    }
+                }
+            }
+            for px in 0..width {
+                let x_center = (px as f32 + 0.5) * inv;
+                if x_center < left + self.corner + margin
+                    || x_center > right - self.corner - margin
+                {
+                    map[py * width + px] =
+                        counts[px] as f32 / (SAMPLES * SAMPLES) as f32;
+                }
+            }
+        }
+        map
+    }
 }
 
 #[cfg(test)]
@@ -856,6 +966,7 @@ fn frosted_glass(
     };
     let inv = if scale > 0.0 { 1.0 / scale } else { 1.0 };
     let mask = CardMask::new();
+    let corner_coverage = mask.corner_coverage_map(width, height, scale);
     let mut out = vec![0u32; count];
     for y in 0..height {
         let ly = (y as f32 + 0.5) * inv - CARD_Y;
@@ -898,7 +1009,12 @@ fn frosted_glass(
                     b += noise;
                 }
             }
-            let coverage = mask.coverage(x, y, scale);
+            let sampled = corner_coverage[idx];
+            let coverage = if sampled >= 0.0 {
+                sampled
+            } else {
+                mask.coverage(x, y, scale)
+            };
             let alpha = (coverage * 255.0).round() as u32;
             out[idx] = if alpha == 0 {
                 0
@@ -1263,7 +1379,7 @@ fn render(
     scale: f32,
     hud: &WheelHud,
     visible: &[usize],
-    backdrop: Option<&[u32]>,
+    glass: Option<&[u32]>,
     material: RadialMaterial,
 ) -> bool {
     unsafe {
@@ -1306,51 +1422,46 @@ fn render(
                 f
             }
         };
-
         // Frosted glass, with NO outer shadow: the tile is a composite of the
         // blurred desktop + tint gradient + sheen + fine grain. Its rounded
         // outline is an anti-aliased coverage mask in the bitmap's alpha
         // channel (GDI+ clip paths themselves are pixel-aligned, which left a
         // jagged border).
-        let fallback_color = match material {
-            RadialMaterial::Light => 0xFF7E_8C9A,
-            RadialMaterial::Dark => 0xFF20_2A36,
-        };
         let count = (surface.width as usize).saturating_mul(surface.height as usize);
-        let fallback = vec![fallback_color; count];
-        let source = match backdrop {
-            Some(pixels) if pixels.len() == count => pixels,
-            _ => fallback.as_slice(),
-        };
-        let glass = frosted_glass(
-            source,
-            surface.width as usize,
-            surface.height as usize,
-            scale,
-            material,
-        );
         let mut glass_bmp: *mut GpBitmap = null_mut();
-        if !glass.is_empty()
-            && GdipCreateBitmapFromScan0(
-                surface.width,
-                surface.height,
-                surface.width * 4,
-                PIXEL_FORMAT_PARGB,
-                glass.as_ptr() as *const u8,
-                &mut glass_bmp,
-            ) == 0
-            && !glass_bmp.is_null()
-        {
-            GdipDrawImageRectI(
-                g,
-                glass_bmp as *mut GpImage,
-                0,
-                0,
-                HUD_W as i32,
-                HUD_H as i32,
-            );
+        let mut has_glass = false;
+        if let Some(pixels) = glass.filter(|pixels| pixels.len() == count) {
+            if !pixels.is_empty()
+                && GdipCreateBitmapFromScan0(
+                    surface.width,
+                    surface.height,
+                    surface.width * 4,
+                    PIXEL_FORMAT_PARGB,
+                    pixels.as_ptr() as *const u8,
+                    &mut glass_bmp,
+                ) == 0
+                && !glass_bmp.is_null()
+            {
+                GdipDrawImageRectI(
+                    g,
+                    glass_bmp as *mut GpImage,
+                    0,
+                    0,
+                    HUD_W as i32,
+                    HUD_H as i32,
+                );
+                GdipDisposeImage(glass_bmp as *mut GpImage);
+                has_glass = true;
+            }
+        }
+        if !has_glass && !glass_bmp.is_null() {
             GdipDisposeImage(glass_bmp as *mut GpImage);
-        } else {
+        }
+        if !has_glass {
+            let fallback_color = match material {
+                RadialMaterial::Light => 0xFF7E_8C9A,
+                RadialMaterial::Dark => 0xFF20_2A36,
+            };
             fill_round_rect(
                 g,
                 fallback_color,
@@ -1381,7 +1492,6 @@ fn render(
             CARD_X + CARD_W - CARD_RADIUS,
             CARD_Y + 1.5,
         );
-
         let cx = WHEEL_CX;
         let cy = WHEEL_CY;
         let stick: &WheelStickHud = &hud.sticks[which];
@@ -1612,5 +1722,26 @@ mod tests {
             outline.iter().fold((f32::MAX, f32::MAX), |m, &(x, y)| (m.0.min(x), m.1.min(y))),
             (CARD_X, CARD_Y)
         );
+    }
+
+    #[test]
+    fn scanline_corner_coverage_matches_point_sampling() {
+        let mask = CardMask::new();
+        for scale in [0.6, 1.2, 1.5] {
+            let (width, height) = (240usize, 260usize);
+            let map = mask.corner_coverage_map(width, height, scale);
+            for y in 0..height {
+                for x in 0..width {
+                    let fast = map[y * width + x];
+                    if fast >= 0.0 {
+                        let expected = mask.coverage(x, y, scale);
+                        assert!(
+                            (fast - expected).abs() < 0.001,
+                            "coverage mismatch at ({x},{y}) scale {scale}: {fast} vs {expected}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
