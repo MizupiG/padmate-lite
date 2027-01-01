@@ -54045,6 +54045,40 @@ const dirName = (dir, language) => {
   if (dir === "downleft") return tx$5(language, "左下", "Down-left");
   return tx$5(language, "右下", "Down-right");
 };
+const WHEEL_ANGLES = {
+  up: 0,
+  upright: 45,
+  right: 90,
+  downright: 135,
+  down: 180,
+  downleft: 225,
+  left: 270,
+  upleft: 315
+};
+const wheelDirsInOrder = (showDiagonals) => {
+  const dirs = showDiagonals ? [...wheelPrimaryDirs, ...wheelDiagonalDirs] : [...wheelPrimaryDirs];
+  return dirs.sort((a, b) => WHEEL_ANGLES[a] - WHEEL_ANGLES[b]);
+};
+const sectorClipPath = (angle, halfSpan) => {
+  const gap = 1.2;
+  const inner = 18.5;
+  const outer = 50;
+  const steps = 10;
+  const start = angle - halfSpan + gap;
+  const end = angle + halfSpan - gap;
+  const point = (radius, degrees) => {
+    const radians = (degrees - 90) * Math.PI / 180;
+    return `${(50 + Math.cos(radians) * radius).toFixed(2)}% ${(50 + Math.sin(radians) * radius).toFixed(2)}%`;
+  };
+  const points = [];
+  for (let step = 0; step <= steps; step += 1) {
+    points.push(point(outer, start + (end - start) * step / steps));
+  }
+  for (let step = 0; step <= steps; step += 1) {
+    points.push(point(inner, end - (end - start) * step / steps));
+  }
+  return `polygon(${points.join(", ")})`;
+};
 const RADIAL_SIZE_MIN = 0.6;
 const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
@@ -54508,6 +54542,10 @@ function WheelWorkspace({
     ls: false,
     rs: false
   });
+  const [selectedDir, setSelectedDir] = reactExports.useState({
+    ls: "up",
+    rs: "up"
+  });
   reactExports.useEffect(() => {
     const api2 = radialApi();
     if (typeof api2?.getRadial !== "function") return;
@@ -54701,6 +54739,11 @@ function WheelWorkspace({
             (dir) => wheelShortcut(draft, stick, dir) !== ""
           );
           const showDiagonals = diagonalsOpen[stick] || hasDiagonals;
+          const selected = selectedDir[stick];
+          const activeDir = !showDiagonals && wheelDiagonalDirs.some((dir) => dir === selected) ? "up" : selected;
+          const wheelDirsNow = wheelDirsInOrder(showDiagonals);
+          const sectorHalfSpan = showDiagonals ? 22.5 : 45;
+          const chooseDir = (dir) => setSelectedDir((current) => ({ ...current, [stick]: dir }));
           const count = [...wheelPrimaryDirs, ...wheelDiagonalDirs].filter(
             (dir) => wheelShortcut(draft, stick, dir) !== ""
           ).length;
@@ -54798,85 +54841,151 @@ function WheelWorkspace({
                     "The wheel opens once this stick passes its direction trigger; push farther to this travel to select and latch a shortcut. Once latched, easing back toward centre keeps the selection and it fires when the stick centres; releasing before reaching this travel cancels without firing. Default 80%."
                   ) })
                 ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-cross", children: wheelPrimaryDirs.map((dir) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `wheel-dir wheel-dir-${dir}`, children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${dir}`, children: dirName(dir, language) }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    NameField,
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-picker", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                    "fieldset",
                     {
-                      id: `wheel-${stick}-${dir}-name`,
-                      value: wheelLabel(draft, stick, dir),
-                      disabled: !editable || wheelShortcut(draft, stick, dir) === "",
-                      language,
-                      ariaLabel: tx$5(
+                      className: "wheel-picker-wheel",
+                      "aria-label": tx$5(
                         language,
-                        `${stickName(stick, language)} ${dirName(dir, language)}方向名称（选填）`,
-                        `${stickName(stick, language)} ${dirName(dir, language)} direction name (optional)`
+                        `${stickName(stick, language)}轮盘方向`,
+                        `${stickName(stick, language)} wheel directions`
                       ),
-                      onCommit: (name) => commit(
-                        (profile) => setWheelLabel(profile, stick, dir, name)
-                      )
+                      children: [
+                        wheelDirsNow.map((dir) => {
+                          const angle = WHEEL_ANGLES[dir];
+                          const active = dir === activeDir;
+                          const shortcut = wheelShortcut(draft, stick, dir);
+                          const label = wheelLabel(draft, stick, dir);
+                          const summary = shortcut === "" ? tx$5(language, "未设置", "not set") : label ? `${label}，${shortcut}` : shortcut;
+                          const direction = dirName(dir, language);
+                          return /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "button",
+                            {
+                              type: "button",
+                              className: "wheel-sector",
+                              style: {
+                                clipPath: sectorClipPath(angle, sectorHalfSpan)
+                              },
+                              "aria-pressed": active,
+                              "aria-label": tx$5(
+                                language,
+                                `${direction}方向：${summary}${active ? "，正在编辑" : ""}`,
+                                `${direction} direction: ${summary}${active ? ", editing" : ""}`
+                              ),
+                              title: shortcut === "" ? tx$5(
+                                language,
+                                `${direction}：未设置`,
+                                `${direction}: not set`
+                              ) : label ? `${direction}：${label}（${shortcut}）` : `${direction}：${shortcut}`,
+                              onClick: () => chooseDir(dir)
+                            },
+                            dir
+                          );
+                        }),
+                        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-sector-labels", "aria-hidden": "true", children: wheelDirsNow.map((dir) => {
+                          const angle = WHEEL_ANGLES[dir];
+                          const active = dir === activeDir;
+                          const shortcut = wheelShortcut(draft, stick, dir);
+                          const label = wheelLabel(draft, stick, dir);
+                          const labelStyle = {
+                            transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-76px) rotate(${-angle}deg)`
+                          };
+                          return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                            "span",
+                            {
+                              className: "wheel-sector-label",
+                              style: labelStyle,
+                              "data-selected": active || void 0,
+                              "data-empty": shortcut === "" || void 0,
+                              children: [
+                                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-sector-dir", children: dirName(dir, language) }),
+                                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-sector-key", children: shortcut === "" ? tx$5(language, "未设置", "—") : label || shortcut })
+                              ]
+                            },
+                            dir
+                          );
+                        }) }),
+                        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-picker-hub", "aria-hidden": "true", children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-picker-hub-title", children: stick === "ls" ? tx$5(language, "左", "L") : tx$5(language, "右", "R") }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-picker-hub-sub", children: tx$5(language, "摇杆", "stick") })
+                        ] })
+                      ]
                     }
                   ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    ShortcutField,
-                    {
-                      id: `wheel-${stick}-${dir}`,
-                      value: wheelShortcut(draft, stick, dir),
-                      disabled: !editable,
-                      language,
-                      onCommit: (chord) => commit(
-                        (profile) => setWheelShortcut(
-                          detachWheelTrigger(profile, stick),
-                          stick,
-                          dir,
-                          chord
-                        )
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-picker-hint", children: tx$5(
+                    language,
+                    "点轮盘上的方向来选择，在下方设置它的快捷键和显示名称。",
+                    "Click a direction on the wheel, then set its shortcut and display name below."
+                  ) })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-editor", "aria-live": "polite", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-editor-head", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-dir-editor-kicker", children: tx$5(language, "正在设置", "Editing") }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: dirName(activeDir, language) })
+                  ] }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-editor-fields", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-field", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${activeDir}`, children: tx$5(language, "快捷键", "Shortcut") }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        ShortcutField,
+                        {
+                          id: `wheel-${stick}-${activeDir}`,
+                          value: wheelShortcut(draft, stick, activeDir),
+                          disabled: !editable,
+                          language,
+                          onCommit: (chord) => commit(
+                            (profile) => setWheelShortcut(
+                              detachWheelTrigger(profile, stick),
+                              stick,
+                              activeDir,
+                              chord
+                            )
+                          )
+                        },
+                        `shortcut-${stick}-${activeDir}`
                       )
-                    }
-                  )
-                ] }, dir)) }),
-                showDiagonals && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-diagonals", children: wheelDiagonalDirs.map((dir) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${dir}`, children: dirName(dir, language) }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    NameField,
-                    {
-                      id: `wheel-${stick}-${dir}-name`,
-                      value: wheelLabel(draft, stick, dir),
-                      disabled: !editable || wheelShortcut(draft, stick, dir) === "",
-                      language,
-                      ariaLabel: tx$5(
+                    ] }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-field", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${activeDir}-name`, children: tx$5(
                         language,
-                        `${stickName(stick, language)} ${dirName(dir, language)}方向名称（选填）`,
-                        `${stickName(stick, language)} ${dirName(dir, language)} direction name (optional)`
-                      ),
-                      onCommit: (name) => commit(
-                        (profile) => setWheelLabel(profile, stick, dir, name)
+                        "显示名称（选填）",
+                        "Display name (optional)"
+                      ) }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        NameField,
+                        {
+                          id: `wheel-${stick}-${activeDir}-name`,
+                          value: wheelLabel(draft, stick, activeDir),
+                          disabled: !editable || wheelShortcut(draft, stick, activeDir) === "",
+                          language,
+                          ariaLabel: tx$5(
+                            language,
+                            `${stickName(stick, language)} ${dirName(activeDir, language)}方向名称（选填）`,
+                            `${stickName(stick, language)} ${dirName(activeDir, language)} direction name (optional)`
+                          ),
+                          onCommit: (name) => commit(
+                            (profile) => setWheelLabel(profile, stick, activeDir, name)
+                          )
+                        },
+                        `name-${stick}-${activeDir}`
                       )
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    ShortcutField,
-                    {
-                      id: `wheel-${stick}-${dir}`,
-                      value: wheelShortcut(draft, stick, dir),
-                      disabled: !editable,
-                      language,
-                      onCommit: (chord) => commit(
-                        (profile) => setWheelShortcut(
-                          detachWheelTrigger(profile, stick),
-                          stick,
-                          dir,
-                          chord
-                        )
-                      )
-                    }
-                  )
-                ] }, dir)) }),
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-dir-editor-note", children: tx$5(
+                    language,
+                    "点击快捷键框后直接按组合键；按 Esc 或点别处取消。设置快捷键后，可以再填一个显示名称。",
+                    "Click the shortcut box, then press the keys; Esc or clicking elsewhere cancels. A display name can be set once a shortcut exists."
+                  ) })
+                ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-diagonal-toggle", children: !showDiagonals ? /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {
                     type: "button",
-                    onClick: () => setDiagonalsOpen((open) => ({ ...open, [stick]: true })),
+                    onClick: () => {
+                      setDiagonalsOpen((open) => ({ ...open, [stick]: true }));
+                      chooseDir("upleft");
+                    },
                     children: tx$5(
                       language,
                       "＋ 添加斜向快捷键",
@@ -54887,7 +54996,10 @@ function WheelWorkspace({
                   "button",
                   {
                     type: "button",
-                    onClick: () => setDiagonalsOpen((open) => ({ ...open, [stick]: false })),
+                    onClick: () => {
+                      setDiagonalsOpen((open) => ({ ...open, [stick]: false }));
+                      chooseDir("up");
+                    },
                     children: tx$5(language, "收起斜向快捷键", "Hide diagonal shortcuts")
                   }
                 ) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tx$5(

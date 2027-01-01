@@ -217,6 +217,8 @@ const dimmed: Record<string, string> = {
   'pages/profiles/profiles.css:.page-column-profiles[data-switching="off"] .app-icon':
     "icons only, while switching by app is off",
   "theme.css:button:disabled": "a control that is switched off",
+  "workspace/workspace.css:.wheel-name-input:disabled":
+    "a control that is switched off",
   "workspace/workspace.css:.wheel-shortcut-input:disabled":
     "a control that is switched off",
 };
