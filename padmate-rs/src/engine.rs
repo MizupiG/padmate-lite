@@ -422,9 +422,10 @@ pub struct Engine {
     wheel_controls: [bool; 2],
     /// A stick currently pushed open in Direct mode.
     direct_active: [bool; 2],
-    /// Direction picked by a Direct-mode stick; fired when it returns to centre.
+    /// Direction latched by a Direct-mode stick once it reaches its trigger
+    /// travel; still fired when the stick returns to centre.
     direct_choice: [Option<usize>; 2],
-    /// Per-stick travel needed to open the wheel in Direct mode.
+    /// Per-stick travel needed to arm a Direct-mode choice.
     wheel_direct_thresholds: [f64; 2],
     suspended: bool,
 }
@@ -714,7 +715,8 @@ impl Engine {
 
     /// Set how far each stick must travel before a Direct-mode wheel choice is
     /// armed. The wheel itself opens at the stick's normal direction threshold;
-    /// a choice made below this travel is cancelled before release.
+    /// once armed, the choice stays latched as the stick eases back toward
+    /// centre and is fired on release.
     pub fn set_wheel_direct_thresholds(&mut self, thresholds: [f64; 2]) {
         let clamped = thresholds.map(|t| {
             if t.is_finite() {
@@ -962,12 +964,20 @@ impl Engine {
                                 want[base + j] = dirs[j];
                             }
                             self.direct_choice[which] = dirs.iter().position(|d| *d);
+                        } else if self.direct_choice[which].is_some() {
+                            // A normal release crosses the trigger threshold on
+                            // its way back to centre. Keep the latched choice
+                            // (and its highlight) until the stick is actually
+                            // released instead of depending on release speed.
+                            let base = 16 + which * 10;
+                            for j in 0..8 {
+                                want[base + j] = s.dirs[j];
+                            }
                         } else {
                             // The wheel is visible as soon as the stick reaches
                             // its direction threshold, but nothing is selected
-                            // until the trigger travel is reached. Easing back
-                            // below it (or releasing) cancels the choice.
-                            self.direct_choice[which] = None;
+                            // until the trigger travel is reached. Releasing
+                            // before that cancels.
                             s.dirs = [false; 8];
                         }
                     } else {
@@ -2162,26 +2172,42 @@ mod tests {
         let hud = e.wheel_hud();
         assert!(hud.open && hud.sticks[0].open && hud.sticks[0].dirs[0]);
 
-        // Easing back below the trigger disarms the choice while the wheel is
-        // still open; releasing from here is a cancel.
+        // Once armed, easing back below the trigger on the way to centre
+        // keeps both the highlight and the latched choice. A release always
+        // passes through this region, so it must not cancel.
         raw.ls = [0.0, 0.5];
         e.tick(&mut s, &raw, 30, true);
         assert!(s.events.is_empty());
         assert!(e.wheel_hud().sticks[0].open);
-        assert!(!e.wheel_hud().sticks[0].dirs.iter().any(|d| *d));
+        assert!(e.wheel_hud().sticks[0].dirs[0]);
 
         raw.ls = [0.0, 0.0];
         e.tick(&mut s, &raw, 40, true);
-        assert!(s.events.is_empty());
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
         assert!(!e.wheel_hud_open());
 
-        // A fresh push past the trigger, followed by a release, fires Z.
-        raw.ls = [0.0, 0.9];
+        // A fresh push that never reaches the trigger still cancels on release.
+        raw.ls = [0.0, 0.6];
         e.tick(&mut s, &raw, 50, true);
-        assert!(e.wheel_hud().sticks[0].dirs[0]);
         raw.ls = [0.0, 0.0];
         e.tick(&mut s, &raw, 60, true);
-        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
+        assert_eq!(s.events.len(), 2);
+
+        // A fresh push past the trigger, followed by a release, fires Z again.
+        raw.ls = [0.0, 0.9];
+        e.tick(&mut s, &raw, 70, true);
+        assert!(e.wheel_hud().sticks[0].dirs[0]);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 80, true);
+        assert_eq!(
+            s.events,
+            vec![
+                (0x5a, true),
+                (0x5a, false),
+                (0x5a, true),
+                (0x5a, false)
+            ]
+        );
         assert!(e.output.is_empty());
     }
 }
