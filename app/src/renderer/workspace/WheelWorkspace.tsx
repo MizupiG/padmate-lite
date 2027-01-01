@@ -676,8 +676,8 @@ export function WheelWorkspace({
         <p>
           {tx(
             language,
-            `每只摇杆可以单独选择呼出方式：功能键呼出（按住 ${functionName} 再推这只摇杆）、直接推呼出（不用按功能键，直接推这只摇杆）或不呼出（这只摇杆始终走普通映射）。推动摇杆选择方向，回到中间时触发并关闭。每只摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
-            `Choose how each stick opens its own wheel: Function key (hold ${functionName}, then push the stick), Direct push (just push the stick), or Off (the stick keeps its ordinary mapping). Push toward a shortcut, then centre the stick to fire it and close. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`,
+            `每只摇杆可以单独选择呼出方式：功能键呼出（按住 ${functionName} 再推这只摇杆）、直接推呼出（不用按功能键，直接推这只摇杆）或不呼出（这只摇杆始终走普通映射）。功能键呼出时，推动摇杆选择方向，回到中间时触发并关闭；直接推呼出时，先推到方向触发幅度打开轮盘，继续推到“触发快捷键幅度”才算选中，回到中间时触发，没到触发幅度就松手会取消。每只摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
+            `Choose how each stick opens its own wheel: Function key (hold ${functionName}, then push the stick), Direct push (just push the stick), or Off (the stick keeps its ordinary mapping). In Function key mode, push toward a shortcut and centre the stick to fire it and close. In Direct push mode, pushing past the stick's direction trigger opens the wheel; only pushing past the “Fire at” travel selects a shortcut, which fires when the stick centres — release earlier and the wheel cancels. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`,
           )}
         </p>
         <p className="wheel-hint">
@@ -894,8 +894,8 @@ export function WheelWorkspace({
                   : mode === "direct"
                     ? tx(
                         language,
-                        "直接推这个摇杆选择方向，回中触发；未设置快捷键时仍走普通映射",
-                        "Push this stick directly; centre it to fire. With no shortcuts set, it keeps the ordinary mapping",
+                        "推过方向触发幅度就打开轮盘；继续推到触发幅度才算选中，回中触发，没到就松手会取消；未设置快捷键时仍走普通映射",
+                        "Push past the direction trigger to open the wheel; push farther to the fire travel to select, then centre to fire — release earlier to cancel. With no shortcuts set, it keeps the ordinary mapping",
                       )
                     : tx(
                         language,
@@ -907,7 +907,7 @@ export function WheelWorkspace({
                 <>
                   <div className="wheel-card-mode wheel-card-threshold">
                     <span className="wheel-card-mode-label">
-                      {tx(language, "开轮盘幅度", "Open at")}
+                      {tx(language, "触发快捷键幅度", "Fire at")}
                     </span>
                     <label className="wheel-position-slider wheel-direct-threshold-slider">
                       <input
@@ -918,8 +918,8 @@ export function WheelWorkspace({
                         value={Math.round(directThreshold * 100)}
                         aria-label={tx(
                           language,
-                          `${stickName(stick, language)}开轮盘幅度`,
-                          `${stickName(stick, language)} direct-push trigger travel`,
+                          `${stickName(stick, language)}触发快捷键幅度`,
+                          `${stickName(stick, language)} shortcut trigger travel`,
                         )}
                         onChange={(event) =>
                           setDirectThreshold(
@@ -933,8 +933,8 @@ export function WheelWorkspace({
                   <p className="wheel-setting-note">
                     {tx(
                       language,
-                      "推到这一幅度才打开轮盘；推得不够仍走普通映射。打开后，回落到这个摇杆的“方向触发幅度”以下时才触发所选项。默认 80%。",
-                      "The wheel opens only when the stick reaches this travel; below it the ordinary mapping keeps working. Once open, ease back below this stick's direction trigger point to fire the selection. Default 80%.",
+                      "推过这个摇杆的“方向触发幅度”就会打开轮盘；继续推到这一幅度才算选中，回到中间时才触发。没到这一幅度就松手，或退回这一幅度以下，会取消且不触发。默认 80%。",
+                      "The wheel opens once this stick passes its direction trigger; push farther to this travel to select a shortcut, then centre the stick to fire it. Releasing below this travel, or easing back below it, cancels without firing. Default 80%.",
                     )}
                   </p>
                 </>

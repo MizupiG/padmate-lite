@@ -556,8 +556,8 @@ fn read_stick(axes: [f32; 2], a: &AnalogInfo) -> StickReading {
     StickReading { angle, active }
 }
 
-/// Normalised travel (0 at the deadzone, 1 at saturation). Used only by the
-/// Direct-mode wheel opener; ordinary direction math keeps using read_stick().
+/// Normalised travel (0 at the deadzone, 1 at saturation). Used only to arm a
+/// Direct-mode wheel choice; ordinary direction math keeps using read_stick().
 fn stick_travel(axes: [f32; 2], a: &AnalogInfo) -> f64 {
     let x = axes[0] as f64;
     let y = axes[1] as f64;
@@ -712,8 +712,9 @@ impl Engine {
         self.direct_choice = [None; 2];
     }
 
-    /// Set how far each stick must travel before a Direct-mode push opens its
-    /// wheel. Below this point the stick keeps its ordinary mapping.
+    /// Set how far each stick must travel before a Direct-mode wheel choice is
+    /// armed. The wheel itself opens at the stick's normal direction threshold;
+    /// a choice made below this travel is cancelled before release.
     pub fn set_wheel_direct_thresholds(&mut self, thresholds: [f64; 2]) {
         let clamped = thresholds.map(|t| {
             if t.is_finite() {
@@ -757,9 +758,10 @@ impl Engine {
         }
         self.suspended = false;
         let mut want = self.compute_want(raw, now);
-        // In Direct mode the push opens the wheel and centring the stick fires
-        // the highlighted slot. compute_want leaves the choice behind on the
-        // closing tick; consume it once here.
+        // In Direct mode the push opens the wheel, a further trigger travel
+        // arms the highlighted slot, and centring the stick fires it.
+        // compute_want leaves an armed choice behind on the closing tick;
+        // consume it once here.
         for which in 0..2 {
             if self.wheel_modes[which] == WheelSideMode::Direct && !self.direct_active[which] {
                 if let Some(dir) = self.direct_choice[which].take() {
@@ -930,13 +932,11 @@ impl Engine {
                     s.dirs = [false; 8];
                 } else {
                     let threshold = self.wheel_direct_thresholds[which];
-                    let reached =
-                        reading.active && stick_travel(axes[which], &a) >= threshold;
-                    if self.direct_active[which] || reached {
-                        if reading.active {
+                    if reading.active {
                         let was_active = self.direct_active[which];
                         self.direct_active[which] = true;
                         self.wheel_controls[which] = true;
+                        let armed = stick_travel(axes[which], &a) >= threshold;
                         let mut wheel_mode = a;
                         wheel_mode.mode = if wheel_has_diagonal(&self.profile, which) {
                             StickMode::EightWay
@@ -949,36 +949,37 @@ impl Engine {
                         if !was_active {
                             s.dirs = [false; 8];
                         }
-                        let wheel_reading = StickReading {
-                            angle: (reading.angle + self.wheel_rotation as f64).rem_euclid(360.0),
-                            active: reading.active,
-                        };
-                        let dirs = directions_for(&wheel_mode, &wheel_reading, &mut s.dirs);
-                        let base = 16 + which * 10;
-                        for j in 0..8 {
-                            want[base + j] = dirs[j];
-                        }
-                        if let Some(dir) = dirs.iter().position(|d| *d) {
-                            self.direct_choice[which] = Some(dir);
-                        }
+                        if armed {
+                            let wheel_reading = StickReading {
+                                angle: (reading.angle + self.wheel_rotation as f64)
+                                    .rem_euclid(360.0),
+                                active: reading.active,
+                            };
+                            let dirs =
+                                directions_for(&wheel_mode, &wheel_reading, &mut s.dirs);
+                            let base = 16 + which * 10;
+                            for j in 0..8 {
+                                want[base + j] = dirs[j];
+                            }
+                            self.direct_choice[which] = dirs.iter().position(|d| *d);
                         } else {
+                            // The wheel is visible as soon as the stick reaches
+                            // its direction threshold, but nothing is selected
+                            // until the trigger travel is reached. Easing back
+                            // below it (or releasing) cancels the choice.
+                            self.direct_choice[which] = None;
+                            s.dirs = [false; 8];
+                        }
+                    } else {
                         // The tick that observes the stick at rest keeps the
-                        // chosen direction: tick() fires it right after this.
+                        // armed direction: tick() fires it right after this.
                         self.direct_active[which] = false;
                         let s = &mut self.sticks[which];
                         s.knob_on = false;
                         s.knob_ticks = 0;
                         s.dirs = [false; 8];
-                        }
-                        continue;
                     }
-                    // Below the direct-push threshold, this is ordinary mapping.
-                    self.direct_active[which] = false;
-                    self.direct_choice[which] = None;
-                    let s = &mut self.sticks[which];
-                    s.knob_on = false;
-                    s.knob_ticks = 0;
-                    s.dirs = [false; 8];
+                    continue;
                 }
             } else {
                 self.direct_active[which] = false;
@@ -2126,7 +2127,7 @@ mod tests {
     }
 
     #[test]
-    fn direct_wheel_waits_for_trigger_travel_then_fires_after_release() {
+    fn direct_wheel_opens_early_and_fires_only_after_trigger_travel() {
         let mut p = json!({"layers": {"base": {
             "ls.up": {"press": {"type": "keys", "keys": "W", "mode": "tap"}}
         }}});
@@ -2137,43 +2138,50 @@ mod tests {
         let mut s = MockSink::default();
         let mut raw = RawController::default();
 
-        // 0.60 raw is 56% travel: past the normal direction threshold, but
-        // below the 80% direct trigger, so the ordinary mapping still wins.
+        // 0.60 raw is 56% travel: past the normal direction threshold, so the
+        // wheel opens, but below the 80% trigger, so nothing is selected yet.
         raw.ls = [0.0, 0.6];
         e.tick(&mut s, &raw, 0, true);
-        assert_eq!(s.events, vec![(0x57, true), (0x57, false)]);
+        assert!(s.events.is_empty());
+        let hud = e.wheel_hud();
+        assert!(hud.open && hud.sticks[0].open);
+        assert!(!hud.sticks[0].dirs.iter().any(|d| *d));
+
+        // Releasing below the trigger cancels the open wheel without firing
+        // either the wheel shortcut or the ordinary mapping.
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 10, true);
+        assert!(s.events.is_empty());
         assert!(!e.wheel_hud_open());
 
-        // Pushing past the trigger opens the wheel without pressing W again.
+        // Pushing past the trigger arms the highlighted direction, but does
+        // not fire until the stick centres.
         raw.ls = [0.0, 0.9];
-        e.tick(&mut s, &raw, 10, true);
-        assert_eq!(s.events.len(), 2);
+        e.tick(&mut s, &raw, 20, true);
+        assert!(s.events.is_empty());
         let hud = e.wheel_hud();
         assert!(hud.open && hud.sticks[0].open && hud.sticks[0].dirs[0]);
 
-        // Once open, easing back to 50% travel keeps the wheel open and the
-        // direction selected; it is the normal direction threshold that
-        // decides when the selection is released.
+        // Easing back below the trigger disarms the choice while the wheel is
+        // still open; releasing from here is a cancel.
         raw.ls = [0.0, 0.5];
-        e.tick(&mut s, &raw, 20, true);
-        assert_eq!(s.events.len(), 2);
-        assert!(e.wheel_hud().sticks[0].open);
-        assert!(e.wheel_hud().sticks[0].dirs[0]);
-
-        // Below the normal direction threshold the wheel closes and fires Z,
-        // not the ordinary W binding.
-        raw.ls = [0.0, 0.2];
         e.tick(&mut s, &raw, 30, true);
-        assert_eq!(s.events[2..], [(0x5a, true), (0x5a, false)]);
+        assert!(s.events.is_empty());
+        assert!(e.wheel_hud().sticks[0].open);
+        assert!(!e.wheel_hud().sticks[0].dirs.iter().any(|d| *d));
+
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 40, true);
+        assert!(s.events.is_empty());
         assert!(!e.wheel_hud_open());
 
-        // A fresh push past the trigger arms it again.
+        // A fresh push past the trigger, followed by a release, fires Z.
         raw.ls = [0.0, 0.9];
-        e.tick(&mut s, &raw, 40, true);
-        assert!(e.wheel_hud_open());
-        raw.ls = [0.0, 0.0];
         e.tick(&mut s, &raw, 50, true);
-        assert_eq!(s.events[4..], [(0x5a, true), (0x5a, false)]);
+        assert!(e.wheel_hud().sticks[0].dirs[0]);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 60, true);
+        assert_eq!(s.events, vec![(0x5a, true), (0x5a, false)]);
         assert!(e.output.is_empty());
     }
 }
