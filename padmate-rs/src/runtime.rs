@@ -415,6 +415,7 @@ fn run(rt: Arc<Runtime>) {
             if let Some(e) = engine.as_mut() {
                 e.set_wheel_rotation(radial.rotation);
                 e.set_wheel_enabled(radial.enabled);
+                e.set_wheel_modes(radial.wheel_modes());
             }
         }
 
@@ -507,6 +508,7 @@ fn run(rt: Arc<Runtime>) {
                                     let mut created = Engine::new(rp);
                                     created.set_wheel_rotation(radial.rotation);
                                     created.set_wheel_enabled(radial.enabled);
+                                    created.set_wheel_modes(radial.wheel_modes());
                                     engine = Some(created);
                                 }
                             }

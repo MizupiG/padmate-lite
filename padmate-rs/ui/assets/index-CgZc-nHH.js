@@ -54058,7 +54058,9 @@ const DEFAULT_RADIAL = {
   y: 0.5,
   rotation: 0,
   size: RADIAL_SIZE_DEFAULT,
-  blur: RADIAL_BLUR_DEFAULT
+  blur: RADIAL_BLUR_DEFAULT,
+  leftMode: "function",
+  rightMode: "function"
 };
 const radialApi = () => window.padmate;
 const normaliseRadial = (value) => {
@@ -54066,6 +54068,7 @@ const normaliseRadial = (value) => {
   const clamp2 = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 0.5;
   const clampSize = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number)) : RADIAL_SIZE_DEFAULT;
   const clampBlur = (number) => typeof number === "number" && Number.isFinite(number) ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number))) : RADIAL_BLUR_DEFAULT;
+  const normaliseMode = (mode) => mode === "direct" || mode === "off" ? mode : "function";
   return {
     enabled: value.enabled !== false,
     material: value.material === "dark" ? "dark" : "light",
@@ -54073,7 +54076,9 @@ const normaliseRadial = (value) => {
     y: clamp2(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
     size: clampSize(value.size),
-    blur: clampBlur(value.blur)
+    blur: clampBlur(value.blur),
+    leftMode: normaliseMode(value.leftMode),
+    rightMode: normaliseMode(value.rightMode)
   };
 };
 const clampPosition = (value) => Math.min(1, Math.max(0, value));
@@ -54542,8 +54547,8 @@ function WheelWorkspace({
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-feature-toggle-title", children: tx$5(language, "启用呼出轮盘", "Enable radial shortcuts") }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-feature-toggle-note", children: tx$5(
                 language,
-                `关闭后，按住 ${functionName} 不再弹出轮盘，会按普通按键映射处理。`,
-                `When off, holding ${functionName} no longer opens the menu and is treated like a normal mapped button.`
+                "关闭后，所有轮盘都不再弹出；功能键和摇杆都按普通按键映射处理。",
+                "When off, neither wheel opens; the function key and both sticks keep their ordinary mappings."
               ) })
             ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -54558,18 +54563,18 @@ function WheelWorkspace({
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: tx$5(
             language,
-            `按住 ${functionName} 呼出轮盘，再推动左或右摇杆选择方向，摇杆回到中间时触发并关闭。每次只使用先推动的那只摇杆，另一只不会触发，避免误触。每个摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
-            `Hold ${functionName} to open the radial menu, push the left or right stick toward a shortcut, then let the stick return to centre to fire it and close the menu. Only the first stick you push takes part; the other one cannot trigger, avoiding accidental presses. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`
+            `每只摇杆可以单独选择呼出方式：功能键呼出（按住 ${functionName} 再推这只摇杆）、直接推呼出（不用按功能键，直接推这只摇杆）或不呼出（这只摇杆始终走普通映射）。推动摇杆选择方向，回到中间时触发并关闭。每只摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
+            `Choose how each stick opens its own wheel: Function key (hold ${functionName}, then push the stick), Direct push (just push the stick), or Off (the stick keeps its ordinary mapping). Push toward a shortcut, then centre the stick to fire it and close. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`
           ) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-hint", children: tx$5(
             language,
-            "轮盘打开时，当前使用的摇杆临时用来选方向（四向或八向），旋钮模式暂停，关闭后恢复原样。",
-            "While the menu is open, the active stick selects a direction (four- or eight-way); knob mode pauses and resumes when it closes."
+            "轮盘打开时，这只摇杆临时用来选方向（四向或八向），旋钮模式暂停，关闭后恢复原样。较早版本里每只摇杆单独设置的长按呼出键已停用。",
+            "While a wheel is open, its stick selects a direction (four- or eight-way); knob mode pauses and resumes when it closes. The per-stick hold triggers from older versions no longer take part."
           ) }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-hint", children: tx$5(
             language,
-            "功能键不再切换到原来的第二套按键，已改由轮盘取代；功能键可在“设置 → 手柄”中更换。",
-            "The function key now opens the wheels instead of the old function-key set. It can still be changed in Settings → Controllers."
+            "功能键只在至少一侧选择“功能键呼出”时用于轮盘，否则按普通映射处理；功能键可在“设置 → 手柄”中更换。",
+            "The function key only belongs to the wheels when at least one side is set to Function key; otherwise it stays ordinary. It can still be changed in Settings → Controllers."
           ) })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -54677,8 +54682,8 @@ function WheelWorkspace({
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
                 language,
-                "每次只打开一只摇杆的轮盘：先推动的那只会接管，另一只摇杆不会触发，避免误触。",
-                "Only one stick's wheel can be used at a time: whichever stick you push first takes over and the other one cannot trigger, avoiding accidental presses."
+                "左右摇杆的呼出方式相互独立。例如只让左侧“直接推呼出”、右侧“不呼出”。想让哪只摇杆保留普通功能，就把那一侧设为“不呼出”。",
+                "The two sticks are independent. For example, set the left stick to Direct push and the right stick to Off. To keep a stick's ordinary mapping, set that side to Off."
               ) })
             ]
           }
@@ -54691,6 +54696,10 @@ function WheelWorkspace({
           const count = [...wheelPrimaryDirs, ...wheelDiagonalDirs].filter(
             (dir) => wheelShortcut(draft, stick, dir) !== ""
           ).length;
+          const mode = stick === "ls" ? radial.leftMode : radial.rightMode;
+          const setMode = (next) => updateRadial(
+            stick === "ls" ? { leftMode: next } : { rightMode: next }
+          );
           return /* @__PURE__ */ jsxRuntimeExports.jsxs(
             "section",
             {
@@ -54701,10 +54710,47 @@ function WheelWorkspace({
                   /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: stickName(stick, language) }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-card-count", children: tx$5(language, `已设置 ${count} 个`, `${count} set`) })
                 ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-card-lead", children: tx$5(
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-card-mode", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-card-mode-label", children: tx$5(language, "呼出方式", "Open with") }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "fieldset",
+                    {
+                      className: "wheel-segment wheel-side-mode-segment",
+                      "aria-label": tx$5(
+                        language,
+                        `${stickName(stick, language)}呼出方式`,
+                        `${stickName(stick, language)} open mode`
+                      ),
+                      children: [
+                        ["function", tx$5(language, "功能键呼出", "Function key")],
+                        ["direct", tx$5(language, "直接推呼出", "Direct push")],
+                        ["off", tx$5(language, "不呼出", "Off")]
+                      ].map(([value, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          type: "button",
+                          "aria-pressed": mode === value,
+                          className: mode === value ? "is-on" : void 0,
+                          onClick: () => setMode(value),
+                          children: label
+                        },
+                        value
+                      ))
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-card-lead", children: mode === "function" ? tx$5(
                   language,
                   `按住 ${functionName} 时用这个摇杆选择方向，回中触发`,
                   `Hold ${functionName} and push this stick; centre it to fire`
+                ) : mode === "direct" ? tx$5(
+                  language,
+                  "直接推这个摇杆选择方向，回中触发；未设置快捷键时仍走普通映射",
+                  "Push this stick directly; centre it to fire. With no shortcuts set, it keeps the ordinary mapping"
+                ) : tx$5(
+                  language,
+                  "不呼出轮盘；这个摇杆始终按普通映射",
+                  "No wheel; this stick always keeps its ordinary mapping"
                 ) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-cross", children: wheelPrimaryDirs.map((dir) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `wheel-dir wheel-dir-${dir}`, children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${dir}`, children: dirName(dir, language) }),

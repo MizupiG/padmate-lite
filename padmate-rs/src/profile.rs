@@ -91,6 +91,33 @@ pub const RADIAL_BLUR_MIN: f64 = 0.0;
 pub const RADIAL_BLUR_MAX: f64 = 30.0;
 pub const RADIAL_BLUR_DEFAULT: f64 = 10.0;
 
+/// How one stick is allowed to open the radial menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WheelSideMode {
+    #[default]
+    Function,
+    Direct,
+    Off,
+}
+
+impl WheelSideMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Direct => "direct",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn parse(value: Option<&str>) -> Self {
+        match value {
+            Some("direct") => Self::Direct,
+            Some("off") => Self::Off,
+            _ => Self::Function,
+        }
+    }
+}
+
 /// Visual settings for the native radial menu. Stored separately from
 /// config.json so saving a profile/config from the original renderer never
 /// drops these options.
@@ -115,6 +142,9 @@ pub struct RadialConfig {
     pub material: RadialMaterial,
     /// Backdrop blur radius in logical pixels (0 = no blur, max 30).
     pub blur: f64,
+    /// How the left and right sticks open their own wheels.
+    pub left_mode: WheelSideMode,
+    pub right_mode: WheelSideMode,
 }
 
 impl Default for RadialConfig {
@@ -127,6 +157,8 @@ impl Default for RadialConfig {
             size: 0.7,
             material: RadialMaterial::Light,
             blur: RADIAL_BLUR_DEFAULT,
+            left_mode: WheelSideMode::Function,
+            right_mode: WheelSideMode::Function,
         }
     }
 }
@@ -167,6 +199,10 @@ impl RadialConfig {
                 cfg.blur = blur.clamp(RADIAL_BLUR_MIN, RADIAL_BLUR_MAX);
             }
         }
+        cfg.left_mode =
+            WheelSideMode::parse(v.get("leftMode").and_then(Value::as_str));
+        cfg.right_mode =
+            WheelSideMode::parse(v.get("rightMode").and_then(Value::as_str));
         cfg
     }
 
@@ -179,7 +215,13 @@ impl RadialConfig {
             "size": self.size,
             "material": self.material.as_str(),
             "blur": self.blur,
+            "leftMode": self.left_mode.as_str(),
+            "rightMode": self.right_mode.as_str(),
         })
+    }
+
+    pub fn wheel_modes(&self) -> [WheelSideMode; 2] {
+        [self.left_mode, self.right_mode]
     }
 }
 
@@ -1145,6 +1187,15 @@ mod tests {
             RadialMaterial::Light
         );
         assert_eq!(defaults.blur, RADIAL_BLUR_DEFAULT);
+        assert_eq!(defaults.left_mode, WheelSideMode::Function);
+        assert_eq!(defaults.right_mode, WheelSideMode::Function);
+        let direct = RadialConfig::from_value(&json!({"leftMode": "direct", "rightMode": "off"}));
+        assert_eq!(direct.left_mode, WheelSideMode::Direct);
+        assert_eq!(direct.right_mode, WheelSideMode::Off);
+        assert_eq!(direct.wheel_modes(), [WheelSideMode::Direct, WheelSideMode::Off]);
+        assert_eq!(RadialConfig::from_value(&direct.to_json()), direct);
+        let unknown = RadialConfig::from_value(&json!({"leftMode": "bogus"}));
+        assert_eq!(unknown.left_mode, WheelSideMode::Function);
         assert_eq!(
             RadialConfig::from_value(&json!({"blur": 99.0})).blur,
             RADIAL_BLUR_MAX

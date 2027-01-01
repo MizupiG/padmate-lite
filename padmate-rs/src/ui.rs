@@ -2026,6 +2026,8 @@ impl Ui {
             enabled: current.enabled,
             material: current.material,
             blur: current.blur,
+            left_mode: current.left_mode,
+            right_mode: current.right_mode,
             x,
             y,
             rotation,
