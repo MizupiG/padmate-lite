@@ -5,23 +5,24 @@
 //! outside the WebView: the main window may be hidden to the tray while a
 //! controller shortcut is held, and the HUD must still appear.
 //!
-//! Each visible stick gets one frosted-glass tile over the desktop behind it,
-//! with mint highlights. The material can be switched between light frosted
-//! glass and smoky frosted glass. There is intentionally no outer drop shadow.
-//! While the HUD is open, its blurred backdrop is refreshed a few times per
-//! second. The window excludes itself from screen capture so that refresh
-//! never sees the previous HUD frame; this keeps the adjustable software blur
-//! and continuous corners instead of relying on DWM acrylic, which cannot be
-//! clipped to a rounded shape.
+//! Each visible stick gets one DWM-acrylic tile with native Windows 11
+//! rounded corners, with mint highlights. The material can be switched
+//! between light frosted glass and smoky frosted glass. There is intentionally
+//! no outer drop shadow. A second, non-layered window under the click-through
+//! UI layer supplies the live backdrop blur; DWM composites it, so the HUD
+//! stays cheap even on slow machines while its background keeps changing.
 
 use crate::engine::{WheelHud, WheelStickHud};
 use crate::profile::{self, RadialConfig, RadialMaterial};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
-use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{
+    DwmExtendFrameIntoClientArea, DwmFlush, DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_ROUND,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EndPaint, GetDC,
     GetMonitorInfoW, InvalidateRect, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject,
@@ -31,12 +32,13 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::Graphics::GdiPlus::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetSystemMetrics, LoadCursorW, RegisterClassExW,
-    SetWindowDisplayAffinity, SetWindowPos, ShowWindow, UpdateLayeredWindow, HWND_TOPMOST,
-    HTTRANSPARENT, IDC_ARROW, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
-    SW_SHOWNOACTIVATE, ULW_ALPHA,
-    WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WNDCLASSEXW, WS_EX_LAYERED,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetSystemMetrics, GetWindowLongW,
+    LoadCursorW, RegisterClassExW, SetWindowLongW, SetWindowPos, ShowWindow, UpdateLayeredWindow,
+    GWL_STYLE, HWND_TOPMOST, HTTRANSPARENT, IDC_ARROW, MA_NOACTIVATE, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA,
+    WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WNDCLASSEXW, WS_BORDER, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
@@ -181,23 +183,135 @@ struct Layout {
     scale: f32,
 }
 
+#[repr(C)]
+struct AccentPolicy {
+    accent_state: i32,
+    accent_flags: i32,
+    gradient_color: u32,
+    animation_id: i32,
+}
+
+#[repr(C)]
+struct WindowCompositionAttributeData {
+    attribute: i32,
+    data: *mut c_void,
+    size_of_data: usize,
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn SetWindowCompositionAttribute(
+        hwnd: HWND,
+        data: *mut WindowCompositionAttributeData,
+    ) -> i32;
+}
+
+/// Ask DWM to paint live acrylic behind a plain, non-layered popup. The accent
+/// is applied only after that window is on screen; a layered ULW surface on
+/// top would otherwise hide it.
+fn apply_acrylic(hwnd: HWND, material: RadialMaterial) -> bool {
+    let gradient_color = match material {
+        RadialMaterial::Light => 0xCCF4F7FB,
+        RadialMaterial::Dark => 0xCC202020,
+    };
+    let mut policy = AccentPolicy {
+        accent_state: 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
+        accent_flags: 2,
+        gradient_color,
+        animation_id: 0,
+    };
+    let mut data = WindowCompositionAttributeData {
+        attribute: 19, // WCA_ACCENT_POLICY
+        data: &mut policy as *mut AccentPolicy as *mut c_void,
+        size_of_data: size_of::<AccentPolicy>(),
+    };
+    unsafe { SetWindowCompositionAttribute(hwnd, &mut data) != 0 }
+}
+
+fn windows_11() -> bool {
+    #[repr(C)]
+    struct OsVersionInfo {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn RtlGetVersion(info: *mut OsVersionInfo) -> i32;
+    }
+    let mut info = OsVersionInfo {
+        size: size_of::<OsVersionInfo>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
+    unsafe { RtlGetVersion(&mut info) == 0 && info.build >= 22000 }
+}
+
+/// DWM only clips a legacy accent to its native rounded corners when the
+/// popup carries WS_BORDER and an extended frame. With that switch set it
+/// rounds the window and clips the acrylic instead of filling a square.
+unsafe fn configure_acrylic_chrome(hwnd: HWND) {
+    // The accent must already be active on a plain popup. Adding the border
+    // afterwards is what makes DWM apply its native rounded clip to it.
+    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+    SetWindowLongW(hwnd, GWL_STYLE, (style | WS_BORDER) as i32);
+    let round = DWMWCP_ROUND;
+    DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+        &round as *const i32 as *const c_void,
+        size_of::<i32>() as u32,
+    );
+    let margins = MARGINS {
+        cxLeftWidth: 0,
+        cxRightWidth: 0,
+        cyTopHeight: 0,
+        cyBottomHeight: 0,
+    };
+    DwmExtendFrameIntoClientArea(hwnd, &margins);
+    SetWindowPos(
+        hwnd,
+        null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+    );
+}
+
+/// Bounding rectangle of the glass card in screen pixels. The acrylic
+/// underlay sits exactly here while the layered UI window keeps the full HUD
+/// surface (with its transparent margins).
+fn acrylic_bounds(layout: Layout) -> (i32, i32, i32, i32) {
+    let scale = layout.scale;
+    let left = (CARD_X * scale).floor() as i32;
+    let top = (CARD_Y * scale).floor() as i32;
+    let right = ((CARD_X + CARD_W) * scale).ceil() as i32;
+    let bottom = ((CARD_Y + CARD_H) * scale).ceil() as i32;
+    (
+        layout.x + left,
+        layout.y + top,
+        (right - left).max(1),
+        (bottom - top).max(1),
+    )
+}
+
 pub struct RadialHud {
     hwnd: HWND,
+    acrylic: HWND,
     token: usize,
     surface: Option<Surface>,
     layout: Option<Layout>,
-    blur: Option<f64>,
-    backdrop: Option<Vec<u32>>,
-    glass: Option<Vec<u32>>,
-    glass_material: Option<RadialMaterial>,
-    glass_template: Option<GlassTemplate>,
-    ui_surface: Option<Surface>,
-    ui_key: Option<(WheelHud, RadialMaterial)>,
     last: Option<(WheelHud, RadialConfig)>,
     shown: bool,
-    live_capture: bool,
-    last_capture: Option<Instant>,
-    refresh_cost: Duration,
+    acrylic_material: Option<RadialMaterial>,
 }
 
 impl RadialHud {
@@ -251,31 +365,34 @@ impl RadialHud {
                 GdiplusShutdown(token);
                 return None;
             }
-            // Live refresh captures the desktop behind the HUD. Exclude the HUD
-            // from captures so it never sees its own previous frame.
-            // PADMATE_RADIAL_FREEZE is a preview-only switch that disables live
-            // refresh for visual inspection.
-            let live_capture = std::env::var_os("PADMATE_RADIAL_FREEZE").is_none();
-            if live_capture {
-                let _ = SetWindowDisplayAffinity(hwnd, 0x11); // WDA_EXCLUDEFROMCAPTURE
+            let acrylic = CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+                class.as_ptr(),
+                title.as_ptr(),
+                WS_POPUP,
+                0,
+                0,
+                100,
+                100,
+                null_mut(),
+                null_mut(),
+                hinst,
+                null_mut(),
+            );
+            if acrylic.is_null() {
+                DestroyWindow(hwnd);
+                GdiplusShutdown(token);
+                return None;
             }
             Some(Self {
                 hwnd,
+                acrylic,
                 token,
                 surface: None,
                 layout: None,
-                blur: None,
-                backdrop: None,
-                glass: None,
-                glass_material: None,
-                glass_template: None,
-                ui_surface: None,
-                ui_key: None,
                 last: None,
                 shown: false,
-                live_capture,
-                last_capture: None,
-                refresh_cost: Duration::ZERO,
+                acrylic_material: None,
             })
         }
     }
@@ -284,21 +401,14 @@ impl RadialHud {
         if self.shown {
             unsafe {
                 ShowWindow(self.hwnd, SW_HIDE);
+                ShowWindow(self.acrylic, SW_HIDE);
             }
             self.shown = false;
         }
         self.last = None;
         self.layout = None;
-        self.blur = None;
         self.surface = None;
-        self.backdrop = None;
-        self.glass = None;
-        self.glass_material = None;
-        self.glass_template = None;
-        self.ui_surface = None;
-        self.ui_key = None;
-        self.last_capture = None;
-        self.refresh_cost = Duration::ZERO;
+        self.acrylic_material = None;
     }
 
     pub fn is_visible(&self) -> bool {
@@ -315,35 +425,20 @@ impl RadialHud {
         }
         unsafe {
             let layout = compute_layout(&cfg);
-            let relayout = self.layout != Some(layout) || self.blur != Some(cfg.blur);
+            let relayout = self.layout != Some(layout);
             if relayout {
                 if self.shown {
                     ShowWindow(self.hwnd, SW_HIDE);
+                    ShowWindow(self.acrylic, SW_HIDE);
                     self.shown = false;
                 }
                 self.surface = Surface::new(layout.width, layout.height);
-                self.backdrop = None;
-                self.glass = None;
-                self.glass_material = None;
-                self.glass_template = None;
-                self.ui_surface = None;
-                self.ui_key = None;
-                if let Some(surface) = self.surface.as_ref() {
-                    if let Some(pixels) = capture_screen(&surface, layout.x, layout.y) {
-                        let radius =
-                            (cfg.blur.clamp(0.0, 30.0) as f32 * layout.scale).round() as usize;
-                        self.backdrop = Some(blur_backdrop(
-                            pixels,
-                            surface.width as usize,
-                            surface.height as usize,
-                            radius,
-                        ));
-                        self.last_capture = Some(Instant::now());
-                    }
-                }
                 self.layout = Some(layout);
-                self.blur = Some(cfg.blur);
+                self.last = None;
+                self.acrylic_material = None;
                 if self.surface.is_some() {
+                    let (ax, ay, aw, ah) = acrylic_bounds(layout);
+                    SetWindowPos(self.acrylic, HWND_TOPMOST, ax, ay, aw, ah, SWP_NOACTIVATE);
                     SetWindowPos(
                         self.hwnd,
                         HWND_TOPMOST,
@@ -351,100 +446,16 @@ impl RadialHud {
                         layout.y,
                         layout.width,
                         layout.height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        SWP_NOACTIVATE,
                     );
                 }
             }
             let Some(surface) = self.surface.as_ref() else { return };
-            if !self.shown {
-                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-                self.shown = true;
-            }
             let changed = self.last.as_ref() != Some(&(hud.clone(), cfg.clone()));
-            let capture_due = self.live_capture
-                && self.shown
-                && self
-                    .last_capture
-                    .map_or(true, |at| {
-                        at.elapsed()
-                            >= Duration::from_millis(70)
-                                .max(self.refresh_cost.saturating_mul(4))
-                    });
-            if !relayout && !changed && !capture_due {
+            if !relayout && !changed && self.shown {
                 return;
             }
-            let refresh_started = Instant::now();
-            if capture_due {
-                let captured = capture_screen(surface, layout.x, layout.y);
-                if let Some(pixels) = captured {
-                    let radius =
-                        (cfg.blur.clamp(0.0, 30.0) as f32 * layout.scale).round() as usize;
-                    let blurred = blur_backdrop(
-                        pixels,
-                        surface.width as usize,
-                        surface.height as usize,
-                        radius,
-                    );
-                    self.backdrop = Some(blurred);
-                    self.glass = None;
-                }
-                self.last_capture = Some(Instant::now());
-            }
-            if self.glass.is_none() || self.glass_material != Some(cfg.material) {
-                let fallback_color = match cfg.material {
-                    RadialMaterial::Light => 0xFF7E_8C9A,
-                    RadialMaterial::Dark => 0xFF20_2A36,
-                };
-                let count = (surface.width as usize).saturating_mul(surface.height as usize);
-                let fallback = vec![fallback_color; count];
-                let source = match self.backdrop.as_deref() {
-                    Some(pixels) if pixels.len() == count => pixels,
-                    _ => fallback.as_slice(),
-                };
-                if self.glass_material != Some(cfg.material) {
-                    self.glass_template = None;
-                }
-                if self.glass_template.is_none() {
-                    self.glass_template = Some(GlassTemplate::new(
-                        surface.width as usize,
-                        surface.height as usize,
-                        layout.scale,
-                        cfg.material,
-                    ));
-                }
-                self.glass = self
-                    .glass_template
-                    .as_ref()
-                    .map(|template| template.blend(source));
-                self.glass_material = Some(cfg.material);
-            }
-            let count = (surface.width as usize).saturating_mul(surface.height as usize);
-            let ui_dirty =
-                self.ui_key.as_ref() != Some(&(hud.clone(), cfg.material));
-            if ui_dirty || self.ui_surface.is_none() {
-                if self.ui_surface.is_none() {
-                    self.ui_surface = Surface::new(surface.width, surface.height);
-                }
-                let zeros = vec![0u32; count];
-                let ui_ok = self.ui_surface.as_ref().map_or(false, |ui| {
-                    render(
-                        ui,
-                        layout.scale,
-                        hud,
-                        &visible,
-                        Some(&zeros),
-                        cfg.material,
-                    )
-                });
-                if ui_ok {
-                    self.ui_key = Some((hud.clone(), cfg.material));
-                }
-            }
-            let rendered = match (self.ui_surface.as_ref(), self.glass.as_deref()) {
-                (Some(ui), Some(glass)) => compose_layers(surface, glass, ui),
-                _ => false,
-            };
-            if rendered {
+            if render(surface, layout.scale, hud, &visible, None, cfg.material) {
                 let blend = BLENDFUNCTION {
                     BlendOp: AC_SRC_OVER as u8,
                     BlendFlags: 0,
@@ -473,10 +484,47 @@ impl RadialHud {
                     &blend,
                     ULW_ALPHA,
                 );
-                self.last = Some((hud.clone(), cfg));
+                self.last = Some((hud.clone(), cfg.clone()));
                 InvalidateRect(self.hwnd, std::ptr::null(), 0);
             }
-            self.refresh_cost = refresh_started.elapsed();
+            if !self.shown {
+                ShowWindow(self.acrylic, SW_SHOWNOACTIVATE);
+                if self.acrylic_material != Some(cfg.material) {
+                    apply_acrylic(self.acrylic, cfg.material);
+                    self.acrylic_material = Some(cfg.material);
+                }
+                // Let DWM compose the acrylic once before adding WS_BORDER;
+                // applying the border in the same beat makes the accent fall
+                // back to the solid default surface.
+                DwmFlush();
+                if windows_11() {
+                    configure_acrylic_chrome(self.acrylic);
+                }
+                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                SetWindowPos(
+                    self.hwnd,
+                    HWND_TOPMOST,
+                    layout.x,
+                    layout.y,
+                    layout.width,
+                    layout.height,
+                    SWP_NOACTIVATE,
+                );
+                // Keep the acrylic underlay directly beneath the UI layer.
+                SetWindowPos(
+                    self.acrylic,
+                    self.hwnd,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                );
+                self.shown = true;
+            } else if self.acrylic_material != Some(cfg.material) {
+                apply_acrylic(self.acrylic, cfg.material);
+                self.acrylic_material = Some(cfg.material);
+            }
         }
     }
 }
@@ -486,8 +534,10 @@ impl Drop for RadialHud {
         unsafe {
             if self.shown {
                 ShowWindow(self.hwnd, SW_HIDE);
+                ShowWindow(self.acrylic, SW_HIDE);
             }
             DestroyWindow(self.hwnd);
+            DestroyWindow(self.acrylic);
             self.surface = None;
             GdiplusShutdown(self.token);
         }
@@ -1743,41 +1793,30 @@ fn render(
         if !has_glass && !glass_bmp.is_null() {
             GdipDisposeImage(glass_bmp as *mut GpImage);
         }
-        if !has_glass {
-            let fallback_color = match material {
-                RadialMaterial::Light => 0xFF7E_8C9A,
-                RadialMaterial::Dark => 0xFF20_2A36,
-            };
-            fill_round_rect(
+        if has_glass {
+            // Software-glass fallback keeps the anti-aliased custom outline.
+            // With DWM acrylic the visible card comes from the rounded
+            // underlay, so this UI layer just paints the controls and text.
+            stroke_round_rect(
                 g,
-                fallback_color,
-                CARD_X,
-                CARD_Y,
-                CARD_W,
-                CARD_H,
-                CARD_RADIUS,
+                pal.card_border,
+                1.0,
+                CARD_X + 0.5,
+                CARD_Y + 0.5,
+                CARD_W - 1.0,
+                CARD_H - 1.0,
+                CARD_RADIUS - 0.5,
+            );
+            stroke_line(
+                g,
+                pal.top_highlight,
+                1.0,
+                CARD_X + CARD_RADIUS,
+                CARD_Y + 1.5,
+                CARD_X + CARD_W - CARD_RADIUS,
+                CARD_Y + 1.5,
             );
         }
-        stroke_round_rect(
-            g,
-            pal.card_border,
-            1.0,
-            CARD_X + 0.5,
-            CARD_Y + 0.5,
-            CARD_W - 1.0,
-            CARD_H - 1.0,
-            CARD_RADIUS - 0.5,
-        );
-        // The inset 1px top highlight from `box-shadow: inset 0 1px 0 ...`.
-        stroke_line(
-            g,
-            pal.top_highlight,
-            1.0,
-            CARD_X + CARD_RADIUS,
-            CARD_Y + 1.5,
-            CARD_X + CARD_W - CARD_RADIUS,
-            CARD_Y + 1.5,
-        );
         let cx = WHEEL_CX;
         let cy = WHEEL_CY;
         let stick: &WheelStickHud = &hud.sticks[which];

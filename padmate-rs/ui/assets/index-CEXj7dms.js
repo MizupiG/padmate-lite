@@ -54681,29 +54681,11 @@ function WheelWorkspace({
                   "Light frosted is milky glass with dark text; smoky frosted keeps the dark interface with white text. Both are shadowless and switch immediately."
                 ) })
               ] }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "背景模糊", "Backdrop blur") }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "wheel-position-slider wheel-blur-slider", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "input",
-                    {
-                      type: "range",
-                      min: RADIAL_BLUR_MIN,
-                      max: RADIAL_BLUR_MAX,
-                      step: 1,
-                      value: radial.blur,
-                      "aria-label": tx$5(language, "背景模糊程度", "Backdrop blur amount"),
-                      onChange: (event) => updateRadial({ blur: Number(event.currentTarget.value) })
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("output", { children: radial.blur === 0 ? tx$5(language, "关闭", "Off") : `${radial.blur} px` })
-                ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
-                  language,
-                  "调整磨砂玻璃背后的模糊程度，0 为关闭，默认 10；数值越大背景越柔和，并会随轮盘大小缩放。背景图仍是打开菜单时截取的那一帧，暂不实时刷新。",
-                  "Adjusts how much the glass blurs the backdrop. 0 turns it off; the default is 10. Larger values are softer and scale with the wheel size. The backdrop is still the single frame captured when the menu opens, not a live view yet."
-                ) })
-              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
+                language,
+                "磨砂背景由 Windows 原生亚克力实时提供，会跟随后面的窗口更新；模糊由系统决定，应用内不提供强度调节。",
+                "The frosted backdrop uses Windows' native acrylic in real time and follows the window behind it. The blur is controlled by Windows and has no in-app strength setting."
+              ) }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "手柄旋转", "Controller rotation") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-segment", children: [0, 90, 180, 270].map((degrees) => /* @__PURE__ */ jsxRuntimeExports.jsxs(

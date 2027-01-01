@@ -799,36 +799,13 @@ export function WheelWorkspace({
             )}
           </p>
         </div>
-        <div className="wheel-setting-row">
-          <span className="wheel-setting-label">
-            {tx(language, "背景模糊", "Backdrop blur")}
-          </span>
-          <label className="wheel-position-slider wheel-blur-slider">
-            <input
-              type="range"
-              min={RADIAL_BLUR_MIN}
-              max={RADIAL_BLUR_MAX}
-              step={1}
-              value={radial.blur}
-              aria-label={tx(language, "背景模糊程度", "Backdrop blur amount")}
-              onChange={(event) =>
-                updateRadial({ blur: Number(event.currentTarget.value) })
-              }
-            />
-            <output>
-              {radial.blur === 0
-                ? tx(language, "关闭", "Off")
-                : `${radial.blur} px`}
-            </output>
-          </label>
-          <p className="wheel-setting-note">
-            {tx(
-              language,
-              "调整磨砂玻璃背后的模糊程度，0 为关闭，默认 10；数值越大背景越柔和，并会随轮盘大小缩放。背景图仍是打开菜单时截取的那一帧，暂不实时刷新。",
-              "Adjusts how much the glass blurs the backdrop. 0 turns it off; the default is 10. Larger values are softer and scale with the wheel size. The backdrop is still the single frame captured when the menu opens, not a live view yet.",
-            )}
-          </p>
-        </div>
+        <p className="wheel-setting-note">
+          {tx(
+            language,
+            "磨砂背景由 Windows 原生亚克力实时提供，会跟随后面的窗口更新；模糊由系统决定，应用内不提供强度调节。",
+            "The frosted backdrop uses Windows' native acrylic in real time and follows the window behind it. The blur is controlled by Windows and has no in-app strength setting.",
+          )}
+        </p>
         <div className="wheel-setting-row">
           <span className="wheel-setting-label">
             {tx(language, "手柄旋转", "Controller rotation")}
