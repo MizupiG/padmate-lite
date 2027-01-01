@@ -2028,6 +2028,8 @@ impl Ui {
             blur: current.blur,
             left_mode: current.left_mode,
             right_mode: current.right_mode,
+            left_direct_threshold: current.left_direct_threshold,
+            right_direct_threshold: current.right_direct_threshold,
             x,
             y,
             rotation,

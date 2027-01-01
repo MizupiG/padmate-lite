@@ -91,6 +91,11 @@ pub const RADIAL_BLUR_MIN: f64 = 0.0;
 pub const RADIAL_BLUR_MAX: f64 = 30.0;
 pub const RADIAL_BLUR_DEFAULT: f64 = 10.0;
 
+/// Direct-push trigger range as a fraction of the stick's full travel.
+pub const WHEEL_DIRECT_THRESHOLD_MIN: f64 = 0.3;
+pub const WHEEL_DIRECT_THRESHOLD_MAX: f64 = 1.0;
+pub const WHEEL_DIRECT_THRESHOLD_DEFAULT: f64 = 0.8;
+
 /// How one stick is allowed to open the radial menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WheelSideMode {
@@ -145,6 +150,9 @@ pub struct RadialConfig {
     /// How the left and right sticks open their own wheels.
     pub left_mode: WheelSideMode,
     pub right_mode: WheelSideMode,
+    /// How far a direct-push stick must travel before its wheel opens.
+    pub left_direct_threshold: f64,
+    pub right_direct_threshold: f64,
 }
 
 impl Default for RadialConfig {
@@ -159,6 +167,8 @@ impl Default for RadialConfig {
             blur: RADIAL_BLUR_DEFAULT,
             left_mode: WheelSideMode::Function,
             right_mode: WheelSideMode::Function,
+            left_direct_threshold: WHEEL_DIRECT_THRESHOLD_DEFAULT,
+            right_direct_threshold: WHEEL_DIRECT_THRESHOLD_DEFAULT,
         }
     }
 }
@@ -203,6 +213,18 @@ impl RadialConfig {
             WheelSideMode::parse(v.get("leftMode").and_then(Value::as_str));
         cfg.right_mode =
             WheelSideMode::parse(v.get("rightMode").and_then(Value::as_str));
+        if let Some(t) = v.get("leftDirectThreshold").and_then(|x| x.as_f64()) {
+            if t.is_finite() {
+                cfg.left_direct_threshold =
+                    t.clamp(WHEEL_DIRECT_THRESHOLD_MIN, WHEEL_DIRECT_THRESHOLD_MAX);
+            }
+        }
+        if let Some(t) = v.get("rightDirectThreshold").and_then(|x| x.as_f64()) {
+            if t.is_finite() {
+                cfg.right_direct_threshold =
+                    t.clamp(WHEEL_DIRECT_THRESHOLD_MIN, WHEEL_DIRECT_THRESHOLD_MAX);
+            }
+        }
         cfg
     }
 
@@ -217,11 +239,17 @@ impl RadialConfig {
             "blur": self.blur,
             "leftMode": self.left_mode.as_str(),
             "rightMode": self.right_mode.as_str(),
+            "leftDirectThreshold": self.left_direct_threshold,
+            "rightDirectThreshold": self.right_direct_threshold,
         })
     }
 
     pub fn wheel_modes(&self) -> [WheelSideMode; 2] {
         [self.left_mode, self.right_mode]
+    }
+
+    pub fn wheel_direct_thresholds(&self) -> [f64; 2] {
+        [self.left_direct_threshold, self.right_direct_threshold]
     }
 }
 
@@ -1208,6 +1236,25 @@ mod tests {
         let blurry = RadialConfig::from_value(&json!({"blur": 17.0}));
         assert_eq!(blurry.blur, 17.0);
         assert_eq!(RadialConfig::from_value(&blurry.to_json()).blur, 17.0);
+        assert_eq!(defaults.left_direct_threshold, 0.8);
+        assert_eq!(defaults.right_direct_threshold, 0.8);
+        assert_eq!(defaults.wheel_direct_thresholds(), [0.8, 0.8]);
+        assert_eq!(
+            RadialConfig::from_value(&json!({"leftDirectThreshold": 2.0}))
+                .left_direct_threshold,
+            1.0
+        );
+        assert_eq!(
+            RadialConfig::from_value(&json!({"rightDirectThreshold": 0.1}))
+                .right_direct_threshold,
+            0.3
+        );
+        let tuned = RadialConfig::from_value(
+            &json!({"leftDirectThreshold": 0.55, "rightDirectThreshold": 0.9}),
+        );
+        assert_eq!(tuned.wheel_direct_thresholds(), [0.55, 0.9]);
+        let back = RadialConfig::from_value(&tuned.to_json());
+        assert_eq!(back.wheel_direct_thresholds(), [0.55, 0.9]);
     }
 
     #[test]

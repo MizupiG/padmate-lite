@@ -3205,6 +3205,10 @@
   font-size: 12px;
   color: var(--text-2);
 }
+.wheel-direct-threshold-slider {
+  flex: 1 1 220px;
+  min-width: 170px;
+}
 .wheel-side-mode-segment {
   flex-wrap: wrap;
   min-inline-size: 0;

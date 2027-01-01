@@ -54051,6 +54051,9 @@ const RADIAL_SIZE_DEFAULT = 0.7;
 const RADIAL_BLUR_MIN = 0;
 const RADIAL_BLUR_MAX = 30;
 const RADIAL_BLUR_DEFAULT = 10;
+const RADIAL_DIRECT_MIN = 0.3;
+const RADIAL_DIRECT_MAX = 1;
+const RADIAL_DIRECT_DEFAULT = 0.8;
 const DEFAULT_RADIAL = {
   enabled: true,
   material: "light",
@@ -54060,7 +54063,9 @@ const DEFAULT_RADIAL = {
   size: RADIAL_SIZE_DEFAULT,
   blur: RADIAL_BLUR_DEFAULT,
   leftMode: "function",
-  rightMode: "function"
+  rightMode: "function",
+  leftDirectThreshold: RADIAL_DIRECT_DEFAULT,
+  rightDirectThreshold: RADIAL_DIRECT_DEFAULT
 };
 const radialApi = () => window.padmate;
 const normaliseRadial = (value) => {
@@ -54068,6 +54073,7 @@ const normaliseRadial = (value) => {
   const clamp2 = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 0.5;
   const clampSize = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number)) : RADIAL_SIZE_DEFAULT;
   const clampBlur = (number) => typeof number === "number" && Number.isFinite(number) ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number))) : RADIAL_BLUR_DEFAULT;
+  const clampDirect = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_DIRECT_MAX, Math.max(RADIAL_DIRECT_MIN, number)) : RADIAL_DIRECT_DEFAULT;
   const normaliseMode = (mode) => mode === "direct" || mode === "off" ? mode : "function";
   return {
     enabled: value.enabled !== false,
@@ -54078,7 +54084,9 @@ const normaliseRadial = (value) => {
     size: clampSize(value.size),
     blur: clampBlur(value.blur),
     leftMode: normaliseMode(value.leftMode),
-    rightMode: normaliseMode(value.rightMode)
+    rightMode: normaliseMode(value.rightMode),
+    leftDirectThreshold: clampDirect(value.leftDirectThreshold),
+    rightDirectThreshold: clampDirect(value.rightDirectThreshold)
   };
 };
 const clampPosition = (value) => Math.min(1, Math.max(0, value));
@@ -54700,6 +54708,10 @@ function WheelWorkspace({
           const setMode = (next) => updateRadial(
             stick === "ls" ? { leftMode: next } : { rightMode: next }
           );
+          const directThreshold = stick === "ls" ? radial.leftDirectThreshold : radial.rightDirectThreshold;
+          const setDirectThreshold = (next) => updateRadial(
+            stick === "ls" ? { leftDirectThreshold: next } : { rightDirectThreshold: next }
+          );
           return /* @__PURE__ */ jsxRuntimeExports.jsxs(
             "section",
             {
@@ -54752,6 +54764,40 @@ function WheelWorkspace({
                   "不呼出轮盘；这个摇杆始终按普通映射",
                   "No wheel; this stick always keeps its ordinary mapping"
                 ) }),
+                mode === "direct" && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-card-mode wheel-card-threshold", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-card-mode-label", children: tx$5(language, "开轮盘幅度", "Open at") }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "wheel-position-slider wheel-direct-threshold-slider", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "input",
+                        {
+                          type: "range",
+                          min: Math.round(RADIAL_DIRECT_MIN * 100),
+                          max: Math.round(RADIAL_DIRECT_MAX * 100),
+                          step: 5,
+                          value: Math.round(directThreshold * 100),
+                          "aria-label": tx$5(
+                            language,
+                            `${stickName(stick, language)}开轮盘幅度`,
+                            `${stickName(stick, language)} direct-push trigger travel`
+                          ),
+                          onChange: (event) => setDirectThreshold(
+                            Number(event.currentTarget.value) / 100
+                          )
+                        }
+                      ),
+                      /* @__PURE__ */ jsxRuntimeExports.jsxs("output", { children: [
+                        Math.round(directThreshold * 100),
+                        "%"
+                      ] })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
+                    language,
+                    "推到这一幅度才打开轮盘；推得不够仍走普通映射。打开后，回落到这个摇杆的“方向触发幅度”以下时才触发所选项。默认 80%。",
+                    "The wheel opens only when the stick reaches this travel; below it the ordinary mapping keeps working. Once open, ease back below this stick's direction trigger point to fire the selection. Default 80%."
+                  ) })
+                ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-cross", children: wheelPrimaryDirs.map((dir) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `wheel-dir wheel-dir-${dir}`, children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${dir}`, children: dirName(dir, language) }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx(

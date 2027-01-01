@@ -62,6 +62,9 @@ type RadialConfig = {
   /** How each stick opens its own wheel. */
   leftMode: WheelSideMode;
   rightMode: WheelSideMode;
+  /** Normalised stick travel at which a Direct push opens the wheel. */
+  leftDirectThreshold: number;
+  rightDirectThreshold: number;
 };
 
 type WheelSideMode = "function" | "direct" | "off";
@@ -72,6 +75,9 @@ const RADIAL_SIZE_DEFAULT = 0.7;
 const RADIAL_BLUR_MIN = 0;
 const RADIAL_BLUR_MAX = 30;
 const RADIAL_BLUR_DEFAULT = 10;
+const RADIAL_DIRECT_MIN = 0.3;
+const RADIAL_DIRECT_MAX = 1;
+const RADIAL_DIRECT_DEFAULT = 0.8;
 
 const DEFAULT_RADIAL: RadialConfig = {
   enabled: true,
@@ -83,6 +89,8 @@ const DEFAULT_RADIAL: RadialConfig = {
   blur: RADIAL_BLUR_DEFAULT,
   leftMode: "function",
   rightMode: "function",
+  leftDirectThreshold: RADIAL_DIRECT_DEFAULT,
+  rightDirectThreshold: RADIAL_DIRECT_DEFAULT,
 };
 
 type RadialApi = {
@@ -109,6 +117,10 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     typeof number === "number" && Number.isFinite(number)
       ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number)))
       : RADIAL_BLUR_DEFAULT;
+  const clampDirect = (number: unknown) =>
+    typeof number === "number" && Number.isFinite(number)
+      ? Math.min(RADIAL_DIRECT_MAX, Math.max(RADIAL_DIRECT_MIN, number))
+      : RADIAL_DIRECT_DEFAULT;
   const normaliseMode = (mode: unknown): WheelSideMode =>
     mode === "direct" || mode === "off" ? mode : "function";
   return {
@@ -121,6 +133,8 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     blur: clampBlur(value.blur),
     leftMode: normaliseMode(value.leftMode),
     rightMode: normaliseMode(value.rightMode),
+    leftDirectThreshold: clampDirect(value.leftDirectThreshold),
+    rightDirectThreshold: clampDirect(value.rightDirectThreshold),
   };
 };
 
@@ -817,6 +831,16 @@ export function WheelWorkspace({
             updateRadial(
               stick === "ls" ? { leftMode: next } : { rightMode: next },
             );
+          const directThreshold =
+            stick === "ls"
+              ? radial.leftDirectThreshold
+              : radial.rightDirectThreshold;
+          const setDirectThreshold = (next: number) =>
+            updateRadial(
+              stick === "ls"
+                ? { leftDirectThreshold: next }
+                : { rightDirectThreshold: next },
+            );
           return (
             <section
               key={stick}
@@ -879,6 +903,42 @@ export function WheelWorkspace({
                         "No wheel; this stick always keeps its ordinary mapping",
                       )}
               </p>
+              {mode === "direct" && (
+                <>
+                  <div className="wheel-card-mode wheel-card-threshold">
+                    <span className="wheel-card-mode-label">
+                      {tx(language, "开轮盘幅度", "Open at")}
+                    </span>
+                    <label className="wheel-position-slider wheel-direct-threshold-slider">
+                      <input
+                        type="range"
+                        min={Math.round(RADIAL_DIRECT_MIN * 100)}
+                        max={Math.round(RADIAL_DIRECT_MAX * 100)}
+                        step={5}
+                        value={Math.round(directThreshold * 100)}
+                        aria-label={tx(
+                          language,
+                          `${stickName(stick, language)}开轮盘幅度`,
+                          `${stickName(stick, language)} direct-push trigger travel`,
+                        )}
+                        onChange={(event) =>
+                          setDirectThreshold(
+                            Number(event.currentTarget.value) / 100,
+                          )
+                        }
+                      />
+                      <output>{Math.round(directThreshold * 100)}%</output>
+                    </label>
+                  </div>
+                  <p className="wheel-setting-note">
+                    {tx(
+                      language,
+                      "推到这一幅度才打开轮盘；推得不够仍走普通映射。打开后，回落到这个摇杆的“方向触发幅度”以下时才触发所选项。默认 80%。",
+                      "The wheel opens only when the stick reaches this travel; below it the ordinary mapping keeps working. Once open, ease back below this stick's direction trigger point to fire the selection. Default 80%.",
+                    )}
+                  </p>
+                </>
+              )}
               <div className="wheel-cross">
                 {wheelPrimaryDirs.map((dir) => (
                   <div key={dir} className={`wheel-dir wheel-dir-${dir}`}>

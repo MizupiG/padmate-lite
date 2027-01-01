@@ -416,6 +416,7 @@ fn run(rt: Arc<Runtime>) {
                 e.set_wheel_rotation(radial.rotation);
                 e.set_wheel_enabled(radial.enabled);
                 e.set_wheel_modes(radial.wheel_modes());
+                e.set_wheel_direct_thresholds(radial.wheel_direct_thresholds());
             }
         }
 
@@ -509,6 +510,9 @@ fn run(rt: Arc<Runtime>) {
                                     created.set_wheel_rotation(radial.rotation);
                                     created.set_wheel_enabled(radial.enabled);
                                     created.set_wheel_modes(radial.wheel_modes());
+                                    created.set_wheel_direct_thresholds(
+                                        radial.wheel_direct_thresholds(),
+                                    );
                                     engine = Some(created);
                                 }
                             }
