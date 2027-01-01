@@ -1,6 +1,9 @@
 use padmate_lite::engine::{WheelHud, WheelStickHud};
 use padmate_lite::radial::RadialHud;
 use std::time::{Duration, Instant};
+use windows_sys::Win32::UI::HiDpi::{
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
 
 fn stick(eight: bool) -> WheelStickHud {
     if eight {
@@ -39,6 +42,12 @@ fn stick(eight: bool) -> WheelStickHud {
 }
 
 fn main() {
+    // The real app runs per-monitor DPI aware. Without the same context, a
+    // 96-DPI preview window gets bitmap-scaled by DWM, which makes font edges
+    // and compositor effects look different from the installed overlay.
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
     let mode = std::env::args().nth(1).unwrap_or_else(|| "left".into());
     let mut hud = WheelHud {
         open: true,

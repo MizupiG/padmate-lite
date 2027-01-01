@@ -5,18 +5,21 @@
 //! outside the WebView: the main window may be hidden to the tray while a
 //! controller shortcut is held, and the HUD must still appear.
 //!
-//! Each visible stick gets one frosted-glass tile over a blurred snapshot of
-//! the desktop behind it, with mint highlights. The material can be switched
-//! between light frosted glass and smoky frosted glass. There is intentionally
-//! no outer drop shadow. The snapshot gives the transient overlay a real
-//! frosted-glass feel without asking DWM for acrylic (which is fragile with
-//! per-pixel layered windows).
+//! Each visible stick gets one frosted-glass tile over the desktop behind it,
+//! with mint highlights. The material can be switched between light frosted
+//! glass and smoky frosted glass. There is intentionally no outer drop shadow.
+//! While the HUD is open, its blurred backdrop is refreshed a few times per
+//! second. The window excludes itself from screen capture so that refresh
+//! never sees the previous HUD frame; this keeps the adjustable software blur
+//! and continuous corners instead of relying on DWM acrylic, which cannot be
+//! clipped to a rounded shape.
 
 use crate::engine::{WheelHud, WheelStickHud};
 use crate::profile::{self, RadialConfig, RadialMaterial};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -30,8 +33,9 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetSystemMetrics, LoadCursorW, RegisterClassExW,
-    SetWindowPos, ShowWindow, UpdateLayeredWindow, HWND_TOPMOST, HTTRANSPARENT, IDC_ARROW,
-    MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA,
+    SetWindowDisplayAffinity, SetWindowPos, ShowWindow, UpdateLayeredWindow, HWND_TOPMOST,
+    HTTRANSPARENT, IDC_ARROW, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+    SW_SHOWNOACTIVATE, ULW_ALPHA,
     WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WNDCLASSEXW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
@@ -186,8 +190,14 @@ pub struct RadialHud {
     backdrop: Option<Vec<u32>>,
     glass: Option<Vec<u32>>,
     glass_material: Option<RadialMaterial>,
+    glass_template: Option<GlassTemplate>,
+    ui_surface: Option<Surface>,
+    ui_key: Option<(WheelHud, RadialMaterial)>,
     last: Option<(WheelHud, RadialConfig)>,
     shown: bool,
+    live_capture: bool,
+    last_capture: Option<Instant>,
+    refresh_cost: Duration,
 }
 
 impl RadialHud {
@@ -241,6 +251,14 @@ impl RadialHud {
                 GdiplusShutdown(token);
                 return None;
             }
+            // Live refresh captures the desktop behind the HUD. Exclude the HUD
+            // from captures so it never sees its own previous frame.
+            // PADMATE_RADIAL_FREEZE is a preview-only switch that disables live
+            // refresh for visual inspection.
+            let live_capture = std::env::var_os("PADMATE_RADIAL_FREEZE").is_none();
+            if live_capture {
+                let _ = SetWindowDisplayAffinity(hwnd, 0x11); // WDA_EXCLUDEFROMCAPTURE
+            }
             Some(Self {
                 hwnd,
                 token,
@@ -250,8 +268,14 @@ impl RadialHud {
                 backdrop: None,
                 glass: None,
                 glass_material: None,
+                glass_template: None,
+                ui_surface: None,
+                ui_key: None,
                 last: None,
                 shown: false,
+                live_capture,
+                last_capture: None,
+                refresh_cost: Duration::ZERO,
             })
         }
     }
@@ -270,6 +294,11 @@ impl RadialHud {
         self.backdrop = None;
         self.glass = None;
         self.glass_material = None;
+        self.glass_template = None;
+        self.ui_surface = None;
+        self.ui_key = None;
+        self.last_capture = None;
+        self.refresh_cost = Duration::ZERO;
     }
 
     pub fn is_visible(&self) -> bool {
@@ -296,6 +325,9 @@ impl RadialHud {
                 self.backdrop = None;
                 self.glass = None;
                 self.glass_material = None;
+                self.glass_template = None;
+                self.ui_surface = None;
+                self.ui_key = None;
                 if let Some(surface) = self.surface.as_ref() {
                     if let Some(pixels) = capture_screen(&surface, layout.x, layout.y) {
                         let radius =
@@ -306,6 +338,7 @@ impl RadialHud {
                             surface.height as usize,
                             radius,
                         ));
+                        self.last_capture = Some(Instant::now());
                     }
                 }
                 self.layout = Some(layout);
@@ -328,8 +361,34 @@ impl RadialHud {
                 self.shown = true;
             }
             let changed = self.last.as_ref() != Some(&(hud.clone(), cfg.clone()));
-            if !relayout && !changed && self.shown {
+            let capture_due = self.live_capture
+                && self.shown
+                && self
+                    .last_capture
+                    .map_or(true, |at| {
+                        at.elapsed()
+                            >= Duration::from_millis(70)
+                                .max(self.refresh_cost.saturating_mul(4))
+                    });
+            if !relayout && !changed && !capture_due {
                 return;
+            }
+            let refresh_started = Instant::now();
+            if capture_due {
+                let captured = capture_screen(surface, layout.x, layout.y);
+                if let Some(pixels) = captured {
+                    let radius =
+                        (cfg.blur.clamp(0.0, 30.0) as f32 * layout.scale).round() as usize;
+                    let blurred = blur_backdrop(
+                        pixels,
+                        surface.width as usize,
+                        surface.height as usize,
+                        radius,
+                    );
+                    self.backdrop = Some(blurred);
+                    self.glass = None;
+                }
+                self.last_capture = Some(Instant::now());
             }
             if self.glass.is_none() || self.glass_material != Some(cfg.material) {
                 let fallback_color = match cfg.material {
@@ -342,23 +401,50 @@ impl RadialHud {
                     Some(pixels) if pixels.len() == count => pixels,
                     _ => fallback.as_slice(),
                 };
-                self.glass = Some(frosted_glass(
-                    source,
-                    surface.width as usize,
-                    surface.height as usize,
-                    layout.scale,
-                    cfg.material,
-                ));
+                if self.glass_material != Some(cfg.material) {
+                    self.glass_template = None;
+                }
+                if self.glass_template.is_none() {
+                    self.glass_template = Some(GlassTemplate::new(
+                        surface.width as usize,
+                        surface.height as usize,
+                        layout.scale,
+                        cfg.material,
+                    ));
+                }
+                self.glass = self
+                    .glass_template
+                    .as_ref()
+                    .map(|template| template.blend(source));
                 self.glass_material = Some(cfg.material);
             }
-            if render(
-                surface,
-                layout.scale,
-                hud,
-                &visible,
-                self.glass.as_deref(),
-                cfg.material,
-            ) {
+            let count = (surface.width as usize).saturating_mul(surface.height as usize);
+            let ui_dirty =
+                self.ui_key.as_ref() != Some(&(hud.clone(), cfg.material));
+            if ui_dirty || self.ui_surface.is_none() {
+                if self.ui_surface.is_none() {
+                    self.ui_surface = Surface::new(surface.width, surface.height);
+                }
+                let zeros = vec![0u32; count];
+                let ui_ok = self.ui_surface.as_ref().map_or(false, |ui| {
+                    render(
+                        ui,
+                        layout.scale,
+                        hud,
+                        &visible,
+                        Some(&zeros),
+                        cfg.material,
+                    )
+                });
+                if ui_ok {
+                    self.ui_key = Some((hud.clone(), cfg.material));
+                }
+            }
+            let rendered = match (self.ui_surface.as_ref(), self.glass.as_deref()) {
+                (Some(ui), Some(glass)) => compose_layers(surface, glass, ui),
+                _ => false,
+            };
+            if rendered {
                 let blend = BLENDFUNCTION {
                     BlendOp: AC_SRC_OVER as u8,
                     BlendFlags: 0,
@@ -390,6 +476,7 @@ impl RadialHud {
                 self.last = Some((hud.clone(), cfg));
                 InvalidateRect(self.hwnd, std::ptr::null(), 0);
             }
+            self.refresh_cost = refresh_started.elapsed();
         }
     }
 }
@@ -541,9 +628,20 @@ fn blur_backdrop(mut pixels: Vec<u32>, width: usize, height: usize, radius: usiz
     }
     let r = radius.min(width / 2).min(height / 2).max(1);
     let mut tmp = vec![0u32; pixels.len()];
+    // Precompute the fixed-point reciprocal for every window width (most
+    // pixels use 2r+1); a 64-bit division per pixel was a measurable cost.
+    let invs: Vec<u64> = (0..=2 * r + 1)
+        .map(|count| {
+            if count == 0 {
+                0
+            } else {
+                (1u64 << 32) / count as u64
+            }
+        })
+        .collect();
     for _ in 0..2 {
-        box_blur_horizontal(&pixels, &mut tmp, width, height, r);
-        box_blur_vertical(&tmp, &mut pixels, width, height, r);
+        box_blur_horizontal(&pixels, &mut tmp, width, height, r, &invs);
+        box_blur_vertical(&tmp, &mut pixels, width, height, r, &invs);
     }
     pixels
 }
@@ -554,6 +652,7 @@ fn box_blur_horizontal(
     width: usize,
     height: usize,
     r: usize,
+    invs: &[u64],
 ) {
     for y in 0..height {
         let row = &src[y * width..(y + 1) * width];
@@ -568,7 +667,11 @@ fn box_blur_horizontal(
             let lo = x.saturating_sub(r);
             let hi = (x + r + 1).min(width);
             let count = (hi - lo) as u32;
-            out[x] = 0xFF00_0000 | ((sr / count) << 16) | ((sg / count) << 8) | (sb / count);
+            let inv = invs[count as usize];
+            out[x] = 0xFF00_0000
+                | (((sr as u64 * inv) >> 32) as u32) << 16
+                | (((sg as u64 * inv) >> 32) as u32) << 8
+                | (((sb as u64 * inv) >> 32) as u32);
             if x >= r {
                 let p = row[x - r];
                 sr -= (p >> 16) & 0xFF;
@@ -591,6 +694,7 @@ fn box_blur_vertical(
     width: usize,
     height: usize,
     r: usize,
+    invs: &[u64],
 ) {
     for x in 0..width {
         let (mut sr, mut sg, mut sb) = (0u32, 0u32, 0u32);
@@ -604,8 +708,11 @@ fn box_blur_vertical(
             let lo = y.saturating_sub(r);
             let hi = (y + r + 1).min(height);
             let count = (hi - lo) as u32;
-            dst[y * width + x] =
-                0xFF00_0000 | ((sr / count) << 16) | ((sg / count) << 8) | (sb / count);
+            let inv = invs[count as usize];
+            dst[y * width + x] = 0xFF00_0000
+                | (((sr as u64 * inv) >> 32) as u32) << 16
+                | (((sg as u64 * inv) >> 32) as u32) << 8
+                | (((sb as u64 * inv) >> 32) as u32);
             if y >= r {
                 let p = src[(y - r) * width + x];
                 sr -= (p >> 16) & 0xFF;
@@ -943,6 +1050,123 @@ impl CardMask {
 #[cfg(test)]
 fn rounded_card_coverage(x: usize, y: usize, scale: f32) -> f32 {
     CardMask::new().coverage(x, y, scale)
+}
+
+#[derive(Clone, Copy, Default)]
+struct GlassPixel {
+    coverage: f32,
+    mul: f32,
+    add_r: f32,
+    add_g: f32,
+    add_b: f32,
+}
+
+/// Everything in the glass tile that does not depend on the backdrop. Building
+/// the continuous-corner mask and the expensive per-pixel tint/sheen/noise
+/// terms once per (size, material) leaves only a multiply-add per pixel for
+/// each live backdrop refresh.
+struct GlassTemplate {
+    count: usize,
+    pixels: Vec<GlassPixel>,
+    active: Vec<usize>,
+}
+
+impl GlassTemplate {
+    fn new(width: usize, height: usize, scale: f32, material: RadialMaterial) -> Self {
+        let count = width.saturating_mul(height);
+        let mut pixels = vec![GlassPixel::default(); count];
+        let mut active = Vec::new();
+        if count == 0 {
+            return Self {
+                count,
+                pixels,
+                active,
+            };
+        }
+        let spec = glass_spec(material);
+        let seed = match material {
+            RadialMaterial::Light => 0x2026_1229_u32,
+            RadialMaterial::Dark => 0x2026_1230_u32,
+        };
+        let inv = if scale > 0.0 { 1.0 / scale } else { 1.0 };
+        let mask = CardMask::new();
+        let corner_coverage = mask.corner_coverage_map(width, height, scale);
+        for y in 0..height {
+            let ly = (y as f32 + 0.5) * inv - CARD_Y;
+            for x in 0..width {
+                let idx = y * width + x;
+                let sampled = corner_coverage[idx];
+                let coverage = if sampled >= 0.0 {
+                    sampled
+                } else {
+                    mask.coverage(x, y, scale)
+                };
+                if coverage <= 0.0 || (coverage * 255.0).round() as u32 == 0 {
+                    continue;
+                }
+                let lx = (x as f32 + 0.5) * inv - CARD_X;
+                let mut alpha = 0.0f32;
+                let mut sheen = 0.0f32;
+                let mut noise = 0.0f32;
+                if lx >= 0.0 && lx <= CARD_W && ly >= 0.0 && ly <= CARD_H {
+                    let u = lx / CARD_W;
+                    let v = ly / CARD_H;
+                    let t = ((u * 0.5 + v * 0.866_025_4) / 1.366_025_4).clamp(0.0, 1.0);
+                    alpha = if t <= 0.56 {
+                        spec.gradient[0] + (spec.gradient[1] - spec.gradient[0]) * (t / 0.56)
+                    } else {
+                        spec.gradient[1]
+                            + (spec.gradient[2] - spec.gradient[1]) * ((t - 0.56) / 0.44)
+                    };
+                    if spec.sheen > 0.0 {
+                        let sx = (lx - 0.17 * CARD_W) / (0.52 * CARD_W);
+                        let sy = (ly - 0.12 * CARD_H) / (0.48 * CARD_H);
+                        sheen = spec.sheen * (-(sx * sx + sy * sy)).exp();
+                    }
+                    if spec.grain > 0.0 {
+                        noise = (grain_noise(x, y, seed) - 0.5) * 3.464_101_6 * spec.grain;
+                    }
+                }
+                let keep = 1.0 - alpha;
+                let uncovered = 1.0 - sheen;
+                pixels[idx] = GlassPixel {
+                    coverage,
+                    mul: keep * uncovered,
+                    add_r: spec.tint[0] * alpha * uncovered + 255.0 * sheen + noise,
+                    add_g: spec.tint[1] * alpha * uncovered + 255.0 * sheen + noise,
+                    add_b: spec.tint[2] * alpha * uncovered + 255.0 * sheen + noise,
+                };
+                active.push(idx);
+            }
+        }
+        Self {
+            count,
+            pixels,
+            active,
+        }
+    }
+
+    fn blend(&self, source: &[u32]) -> Vec<u32> {
+        if self.count == 0 || source.len() != self.count {
+            return Vec::new();
+        }
+        let mut out = vec![0u32; self.count];
+        for &idx in &self.active {
+            let p = &self.pixels[idx];
+            let s = source[idx];
+            let r = ((((s >> 16) & 0xFF) as f32 * p.mul + p.add_r).clamp(0.0, 255.0)
+                * p.coverage)
+                .round() as u32;
+            let g = ((((s >> 8) & 0xFF) as f32 * p.mul + p.add_g).clamp(0.0, 255.0)
+                * p.coverage)
+                .round() as u32;
+            let b = (((s & 0xFF) as f32 * p.mul + p.add_b).clamp(0.0, 255.0) * p.coverage)
+                .round() as u32;
+            let a = (p.coverage * 255.0).round() as u32;
+            out[idx] = (a << 24) | (r << 16) | (g << 8) | b;
+        }
+        out
+    }
 }
 
 /// Turn a blurred, opaque backdrop into the finished glass tile for one
@@ -1400,6 +1624,42 @@ fn wheel_cancel_hint(hud: &WheelHud, stick: &WheelStickHud) -> Option<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Composite the cached UI layer over the glass tile. Both inputs are
+/// premultiplied ARGB; this is source-over and avoids repainting all the GDI+
+/// paths and text every time the backdrop refreshes.
+unsafe fn compose_layers(surface: &Surface, glass: &[u32], ui: &Surface) -> bool {
+    let count = (surface.width as usize).saturating_mul(surface.height as usize);
+    if glass.len() != count
+        || ui.width != surface.width
+        || ui.height != surface.height
+        || ui.bits.is_null()
+        || surface.bits.is_null()
+    {
+        return false;
+    }
+    let dst = std::slice::from_raw_parts_mut(surface.bits as *mut u32, count);
+    let top = std::slice::from_raw_parts(ui.bits as *const u32, count);
+    for i in 0..count {
+        let u = top[i];
+        let ua = u >> 24;
+        let g = glass[i];
+        dst[i] = if ua == 0 {
+            g
+        } else if ua == 255 {
+            u
+        } else {
+            let inv = 255 - ua;
+            let ga = g >> 24;
+            let a = (ua + (ga * inv + 127) / 255).min(255);
+            let r = ((u >> 16) & 0xFF) + (((g >> 16) & 0xFF) * inv + 127) / 255;
+            let gg = ((u >> 8) & 0xFF) + (((g >> 8) & 0xFF) * inv + 127) / 255;
+            let b = (u & 0xFF) + ((g & 0xFF) * inv + 127) / 255;
+            (a << 24) | (r.min(255) << 16) | (gg.min(255) << 8) | b.min(255)
+        };
+    }
+    true
+}
+
 fn render(
     surface: &Surface,
     scale: f32,
@@ -1749,6 +2009,30 @@ mod tests {
             let out = frosted_glass(&src, width, height, 1.0, material);
             assert_eq!(out[10 * width + 10], 0);
             assert_eq!(out[50 * width + 50] >> 24, 0xFF);
+        }
+    }
+
+    #[test]
+    fn reusable_glass_template_matches_the_reference_blend() {
+        let (width, height) = (100usize, 100usize);
+        let src: Vec<u32> = (0..width * height)
+            .map(|i| 0xFF00_0000 | ((i * 37) as u32 & 0x00FF_FFFF))
+            .collect();
+        for material in [RadialMaterial::Light, RadialMaterial::Dark] {
+            let expected = frosted_glass(&src, width, height, 1.0, material);
+            let template = GlassTemplate::new(width, height, 1.0, material);
+            let actual = template.blend(&src);
+            for (i, (&want, &got)) in expected.iter().zip(actual.iter()).enumerate() {
+                assert_eq!(want >> 24, got >> 24, "alpha at pixel {i}");
+                for shift in [16, 8, 0] {
+                    let a = ((want >> shift) & 0xFF) as i32;
+                    let b = ((got >> shift) & 0xFF) as i32;
+                    assert!(
+                        (a - b).abs() <= 2,
+                        "pixel {i} channel {shift}: {want:08X} vs {got:08X}"
+                    );
+                }
+            }
         }
     }
 
