@@ -6,6 +6,7 @@ fn stick(eight: bool) -> WheelStickHud {
     if eight {
         WheelStickHud {
             open: true,
+            direct: true,
             dirs: [true, false, false, false, false, false, false, false],
             labels: [
                 "LCtrl+Z".into(),
@@ -21,6 +22,7 @@ fn stick(eight: bool) -> WheelStickHud {
     } else {
         WheelStickHud {
             open: true,
+            direct: true,
             dirs: [true, false, false, false, false, false, false, false],
             labels: [
                 "LCtrl+Z".into(),

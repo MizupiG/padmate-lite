@@ -1373,6 +1373,13 @@ unsafe fn draw_text_left(
     draw_text_aligned(g, family, text, size, bold, color, x, cy, max_w, min_size, StringAlignmentNear);
 }
 
+/// Text shown at the bottom of a Direct-mode card. The function key only
+/// cancels the menu while a Direct wheel is actually open.
+fn wheel_cancel_hint(hud: &WheelHud, stick: &WheelStickHud) -> Option<String> {
+    (stick.open && stick.direct && !hud.function_label.is_empty())
+        .then(|| format!("按 {} 取消", hud.function_label))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render(
     surface: &Surface,
@@ -1640,6 +1647,21 @@ fn render(
             7.0,
         );
 
+        if let Some(hint) = wheel_cancel_hint(hud, stick) {
+            draw_text(
+                g,
+                family,
+                &hint,
+                8.5,
+                false,
+                pal.tile_label,
+                cx,
+                CARD_Y + CARD_H - 9.5,
+                150.0,
+                6.0,
+            );
+        }
+
         if !family.is_null() {
             GdipDeleteFontFamily(family);
         }
@@ -1652,6 +1674,33 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_wheel_shows_a_function_key_cancel_hint() {
+        let mut hud = WheelHud {
+            open: true,
+            function_label: "Start".to_string(),
+            sticks: std::array::from_fn(|_| WheelStickHud {
+                open: true,
+                direct: true,
+                dirs: [false; 8],
+                labels: std::array::from_fn(|_| String::new()),
+            }),
+        };
+        assert_eq!(
+            wheel_cancel_hint(&hud, &hud.sticks[0]).as_deref(),
+            Some("按 Start 取消")
+        );
+
+        hud.sticks[0].direct = false;
+        assert_eq!(wheel_cancel_hint(&hud, &hud.sticks[0]), None);
+        hud.sticks[0].direct = true;
+        hud.sticks[0].open = false;
+        assert_eq!(wheel_cancel_hint(&hud, &hud.sticks[0]), None);
+        hud.sticks[0].open = true;
+        hud.function_label.clear();
+        assert_eq!(wheel_cancel_hint(&hud, &hud.sticks[0]), None);
+    }
 
     fn luminance(p: u32) -> u32 {
         let r = (p >> 16) & 0xFF;

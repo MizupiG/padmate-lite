@@ -676,22 +676,22 @@ export function WheelWorkspace({
         <p>
           {tx(
             language,
-            `每只摇杆可以单独选择呼出方式：功能键呼出（按住 ${functionName} 再推这只摇杆）、直接推呼出（不用按功能键，直接推这只摇杆）或不呼出（这只摇杆始终走普通映射）。功能键呼出时，推动摇杆选择方向，回到中间时触发并关闭；直接推呼出时，先推到方向触发幅度打开轮盘，继续推到“触发快捷键幅度”才算选中并锁定方向，之后往回松手也保持选中，回到中间时触发；没到触发幅度就松手会取消。每只摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
-            `Choose how each stick opens its own wheel: Function key (hold ${functionName}, then push the stick), Direct push (just push the stick), or Off (the stick keeps its ordinary mapping). In Function key mode, push toward a shortcut and centre the stick to fire it and close. In Direct push mode, pushing past the stick's direction trigger opens the wheel; pushing past the “Fire at” travel selects and latches a shortcut, which stays selected while the stick eases back and fires when it centres; releasing before the trigger travel cancels. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`,
+            `每只摇杆可以单独选择呼出方式：功能键呼出（按住 ${functionName} 再推这只摇杆）、直接推呼出（不用按功能键，直接推这只摇杆）或不呼出（这只摇杆始终走普通映射）。功能键呼出时，推动摇杆选择方向，回到中间时触发并关闭；直接推呼出时，先推到方向触发幅度打开轮盘，继续推到“触发快捷键幅度”才算选中并锁定方向，之后往回松手也保持选中，回到中间时触发；没到触发幅度就松手会取消。直接推打开的轮盘可按功能键取消，不触发方向；取消后要松开功能键并让摇杆回中，才能再次呼出。每只摇杆默认四个方向，还可以再加四个斜向方向，最多八个；设置快捷键后可以再填一个显示名称，轮盘优先显示名称；留空的方向不触发。`,
+            `Choose how each stick opens its own wheel: Function key (hold ${functionName}, then push the stick), Direct push (just push the stick), or Off (the stick keeps its ordinary mapping). In Function key mode, push toward a shortcut and centre the stick to fire it and close. In Direct push mode, pushing past the stick's direction trigger opens the wheel; pushing past the “Fire at” travel selects and latches a shortcut, which stays selected while the stick eases back and fires when it centres; releasing before the trigger travel cancels. Press the function key while a Direct wheel is open to cancel it without firing; release the key and centre the stick before opening a wheel again. Each stick starts with four directions and can add four diagonals, up to eight; a configured shortcut can also have a display name, which the menu prefers; empty slots do nothing.`,
           )}
         </p>
         <p className="wheel-hint">
           {tx(
             language,
-            "轮盘打开时，这只摇杆临时用来选方向（四向或八向），旋钮模式暂停，关闭后恢复原样。较早版本里每只摇杆单独设置的长按呼出键已停用。",
-            "While a wheel is open, its stick selects a direction (four- or eight-way); knob mode pauses and resumes when it closes. The per-stick hold triggers from older versions no longer take part.",
+            "轮盘打开时，这只摇杆临时用来选方向（四向或八向），旋钮模式暂停，关闭后恢复原样。直接推轮盘打开时按功能键会取消它，这次按下不会打开功能键侧轮盘。较早版本里每只摇杆单独设置的长按呼出键已停用。",
+            "While a wheel is open, its stick selects a direction (four- or eight-way); knob mode pauses and resumes when it closes. The function key cancels an open Direct wheel, and that press does not open a Function-mode wheel. The per-stick hold triggers from older versions no longer take part.",
           )}
         </p>
         <p className="wheel-hint">
           {tx(
             language,
-            "功能键只在至少一侧选择“功能键呼出”时用于轮盘，否则按普通映射处理；功能键可在“设置 → 手柄”中更换。",
-            "The function key only belongs to the wheels when at least one side is set to Function key; otherwise it stays ordinary. It can still be changed in Settings → Controllers.",
+            "通常功能键只在至少一侧选择“功能键呼出”时用于打开轮盘，否则按普通映射处理；直接推轮盘已经打开时，功能键改为取消它（这次按下不打开功能键侧轮盘，也不触发普通绑定）。功能键可在“设置 → 手柄”中更换。",
+            "Normally the function key opens wheels only when at least one side is set to Function key; otherwise it stays ordinary. While a Direct wheel is open it instead cancels that wheel — that press neither opens a Function-mode wheel nor fires its ordinary binding. It can still be changed in Settings → Controllers.",
           )}
         </p>
       </div>
@@ -894,8 +894,8 @@ export function WheelWorkspace({
                   : mode === "direct"
                     ? tx(
                         language,
-                        "推过方向触发幅度就打开轮盘；继续推到触发幅度才选中并锁定方向，之后松手回中一定触发；没到触发幅度就松手会取消；未设置快捷键时仍走普通映射",
-                        "Push past the direction trigger to open the wheel; push farther to the fire travel to select and latch a shortcut, then centre to fire — releasing earlier cancels. With no shortcuts set, it keeps the ordinary mapping",
+                        "推过方向触发幅度就打开轮盘；继续推到触发幅度才选中并锁定方向，之后松手回中一定触发；没到触发幅度就松手会取消；打开后按功能键可取消轮盘，不触发方向；未设置快捷键时仍走普通映射",
+                        "Push past the direction trigger to open the wheel; push farther to the fire travel to select and latch a shortcut, then centre to fire — releasing earlier cancels. Press the function key while open to cancel without firing. With no shortcuts set, it keeps the ordinary mapping",
                       )
                     : tx(
                         language,

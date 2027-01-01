@@ -162,6 +162,9 @@ pub struct Binding {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WheelStickHud {
     pub open: bool,
+    /// True when this side opens by pushing the stick. The HUD can then show
+    /// the function-key cancel hint.
+    pub direct: bool,
     pub dirs: [bool; 8],
     pub labels: [String; 8],
 }
@@ -403,6 +406,9 @@ pub struct Engine {
     /// Whether the function key was held on the previous tick. Releasing it
     /// fires the chosen wheel direction and closes the menu.
     function_was_held: bool,
+    /// Physical function-key state on the previous tick, used to detect a
+    /// fresh press that cancels an already-open Direct-mode wheel.
+    function_key_was_down: bool,
     /// Direction index selected while the function key holds the wheel open.
     wheel_choice: [Option<usize>; 2],
     /// Stick that claimed the current function-key hold. The other stick is
@@ -425,6 +431,12 @@ pub struct Engine {
     /// Direction latched by a Direct-mode stick once it reaches its trigger
     /// travel; still fired when the stick returns to centre.
     direct_choice: [Option<usize>; 2],
+    /// Direct-mode sticks that were cancelled with the function key. They
+    /// stay captured until centred so the wheel cannot reopen immediately.
+    direct_cancelled: [bool; 2],
+    /// True while the current function-key hold is consumed by a cancel.
+    /// Releasing the key clears it; until then neither wheel can open.
+    wheel_cancel_hold: bool,
     /// Per-stick travel needed to arm a Direct-mode choice.
     wheel_direct_thresholds: [f64; 2],
     suspended: bool,
@@ -636,6 +648,7 @@ impl Engine {
             trigger_on: [false; 2],
             function_held: false,
             function_was_held: false,
+            function_key_was_down: false,
             wheel_choice: [None; 2],
             wheel_stick: None,
             wheel_closed: false,
@@ -645,6 +658,8 @@ impl Engine {
             wheel_controls: [false; 2],
             direct_active: [false; 2],
             direct_choice: [None; 2],
+            direct_cancelled: [false; 2],
+            wheel_cancel_hold: false,
             wheel_direct_thresholds: [WHEEL_DIRECT_THRESHOLD_DEFAULT; 2],
             suspended: false,
         }
@@ -682,6 +697,9 @@ impl Engine {
         self.direct_active = [false; 2];
         self.direct_choice = [None; 2];
         self.function_was_held = false;
+        self.function_key_was_down = false;
+        self.direct_cancelled = [false; 2];
+        self.wheel_cancel_hold = false;
         self.wheel_closed = false;
         self.output.release_all(sink);
     }
@@ -711,6 +729,7 @@ impl Engine {
         self.wheel_closed = false;
         self.direct_active = [false; 2];
         self.direct_choice = [None; 2];
+        self.direct_cancelled = [false; 2];
     }
 
     /// Set how far each stick must travel before a Direct-mode wheel choice is
@@ -731,6 +750,7 @@ impl Engine {
         self.wheel_direct_thresholds = clamped;
         self.direct_active = [false; 2];
         self.direct_choice = [None; 2];
+        self.direct_cancelled = [false; 2];
     }
 
     /// One polling tick. `active` is false while paused, while the settings
@@ -888,14 +908,49 @@ impl Engine {
             .wheel_modes
             .iter()
             .any(|mode| *mode == WheelSideMode::Function);
+        let function_idx = self
+            .profile
+            .function_idx
+            .filter(|idx| CONTROLS.get(*idx).is_some());
+        let function_raw = function_idx.is_some_and(|idx| want[idx]);
+        let function_pressed = function_raw && !self.function_key_was_down;
+        self.function_key_was_down = function_raw;
+        if !wheel_on || !function_raw {
+            self.wheel_cancel_hold = false;
+        }
+        // A fresh function-key press cancels an already-open Direct wheel.
+        // That press is consumed: it neither opens a Function-mode wheel nor
+        // falls through to the key's ordinary mapping. The cancelled stick
+        // stays captured until centred, and the key has to be released too,
+        // so the wheel cannot reopen on the next tick.
+        if wheel_on && function_pressed && self.direct_active.iter().any(|open| *open) {
+            self.wheel_cancel_hold = true;
+            for which in 0..2 {
+                if self.direct_active[which] {
+                    self.direct_active[which] = false;
+                    self.direct_choice[which] = None;
+                    self.direct_cancelled[which] = true;
+                    let s = &mut self.sticks[which];
+                    s.knob_on = false;
+                    s.knob_ticks = 0;
+                    s.dirs = [false; 8];
+                }
+            }
+        }
+        let function_cancelled = self.wheel_cancel_hold && function_raw;
+        if let Some(idx) = function_idx {
+            if function_cancelled {
+                want[idx] = false;
+            }
+        }
         // The function key belongs to the wheel only while a stick is set to
-        // open with it. With no Function-mode side it keeps its ordinary job.
+        // open with it. With no Function-mode side it keeps its ordinary job,
+        // except that a fresh press that cancelled a Direct wheel is consumed.
         // While the wheel is on, even an empty Function-mode wheel opens: its
         // unset directions are blocked, so ordinary stick bindings cannot leak.
-        let function_held = if wheel_on && uses_function {
-            match self.profile.function_idx.and_then(|i| CONTROLS.get(i)) {
-                Some(_) => {
-                    let idx = self.profile.function_idx.unwrap();
+        let function_held = if wheel_on && uses_function && !function_cancelled {
+            match function_idx {
+                Some(idx) => {
                     let held = want[idx];
                     want[idx] = false;
                     held
@@ -928,10 +983,39 @@ impl Engine {
                     // An unconfigured Direct wheel is just ordinary mapping.
                     self.direct_active[which] = false;
                     self.direct_choice[which] = None;
+                    self.direct_cancelled[which] = false;
                     let s = &mut self.sticks[which];
                     s.knob_on = false;
                     s.knob_ticks = 0;
                     s.dirs = [false; 8];
+                } else if function_held {
+                    // A Function-mode wheel is already open from the key. Let
+                    // it own the HUD until the key is released instead of
+                    // stacking a Direct wheel on the other stick; also keep
+                    // this stick's ordinary mapping quiet while it is held.
+                    self.direct_active[which] = false;
+                    self.direct_choice[which] = None;
+                    self.direct_cancelled[which] = false;
+                    let s = &mut self.sticks[which];
+                    s.knob_on = false;
+                    s.knob_ticks = 0;
+                    s.dirs = [false; 8];
+                    self.wheel_controls[which] = reading.active;
+                } else if self.wheel_cancel_hold || self.direct_cancelled[which] {
+                    // The function key cancelled this Direct wheel. Keep the
+                    // stick captured until it returns to centre and the key is
+                    // released; only then can the ordinary mapping or a new
+                    // Direct wheel take over again.
+                    self.direct_active[which] = false;
+                    self.direct_choice[which] = None;
+                    let s = &mut self.sticks[which];
+                    s.knob_on = false;
+                    s.knob_ticks = 0;
+                    s.dirs = [false; 8];
+                    self.wheel_controls[which] = reading.active;
+                    if !reading.active && !self.wheel_cancel_hold {
+                        self.direct_cancelled[which] = false;
+                    }
                 } else {
                     let threshold = self.wheel_direct_thresholds[which];
                     if reading.active {
@@ -994,6 +1078,19 @@ impl Engine {
             } else {
                 self.direct_active[which] = false;
                 self.direct_choice[which] = None;
+                self.direct_cancelled[which] = false;
+            }
+
+            if self.wheel_cancel_hold {
+                // The same function-key hold is cancelling a Direct wheel on
+                // the other stick. Do not let the other side open its wheel or
+                // fall through to ordinary stick mappings until release.
+                self.wheel_controls[which] = reading.active;
+                let s = &mut self.sticks[which];
+                s.knob_on = false;
+                s.knob_ticks = 0;
+                s.dirs = [false; 8];
+                continue;
             }
 
             if mode == WheelSideMode::Function && function_held {
@@ -1133,7 +1230,12 @@ impl Engine {
                     })
                     .unwrap_or_default()
             });
-            WheelStickHud { open, dirs, labels }
+            WheelStickHud {
+                open,
+                direct: self.wheel_modes[which] == WheelSideMode::Direct,
+                dirs,
+                labels,
+            }
         });
         WheelHud {
             open: true,
@@ -1972,6 +2074,7 @@ mod tests {
         assert!(s.events.is_empty());
         let hud = e.wheel_hud();
         assert!(hud.open && hud.sticks[0].open && !hud.sticks[1].open);
+        assert!(hud.sticks[0].direct && !hud.sticks[1].direct);
         assert!(hud.sticks[0].dirs[0]);
 
         // The other stick keeps its ordinary mapping while the left wheel
@@ -1983,27 +2086,121 @@ mod tests {
         raw.rs = [0.0, 0.0];
         e.tick(&mut s, &raw, 20, true);
 
-        raw.ls = [0.0, 0.0];
-        e.tick(&mut s, &raw, 30, true);
-        assert_eq!(s.events[2..], [(0x5a, true), (0x5a, false)]);
-        assert!(!e.wheel_hud_open());
-
-        // No stick uses Function mode, so the function key is ordinary.
+        // A fresh function-key press cancels the open Direct wheel instead of
+        // firing its latched direction or the key's ordinary mapping.
         raw.buttons = XI_START;
-        e.tick(&mut s, &raw, 40, true);
-        assert_eq!(s.events[4..], [(0x54, true), (0x54, false)]);
+        e.tick(&mut s, &raw, 30, true);
+        assert_eq!(s.events.len(), 2);
         assert!(!e.wheel_hud_open());
-
-        // Direct mode re-arms without the function key.
-        raw.ls = [0.0, 1.0];
+        // Holding the key and the stick keeps the wheel cancelled and does
+        // not reopen it or leak the stick's ordinary mapping.
+        e.tick(&mut s, &raw, 40, true);
+        assert_eq!(s.events.len(), 2);
+        assert!(!e.wheel_hud_open());
+        raw.ls = [0.0, 0.0];
         e.tick(&mut s, &raw, 50, true);
-        assert_eq!(s.events.len(), 6);
-        assert!(e.wheel_hud().sticks[0].open);
+        assert_eq!(s.events.len(), 2);
+        assert!(!e.wheel_hud_open());
+        // Releasing both returns Start to its ordinary mapping. The cancelled
+        // press itself never produced the Start binding.
         raw.buttons = 0;
         e.tick(&mut s, &raw, 60, true);
-        raw.ls = [0.0, 0.0];
+        assert_eq!(s.events.len(), 2);
+
+        // No stick uses Function mode, so after a fresh press Start is ordinary.
+        raw.buttons = XI_START;
         e.tick(&mut s, &raw, 70, true);
-        assert_eq!(s.events[6..], [(0x5a, true), (0x5a, false)]);
+        assert_eq!(s.events[2..], [(0x54, true), (0x54, false)]);
+        assert!(!e.wheel_hud_open());
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 80, true);
+        assert_eq!(s.events.len(), 4);
+
+        // Direct mode re-arms without the function key once the stick centred.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 90, true);
+        assert_eq!(s.events.len(), 4);
+        assert!(e.wheel_hud().sticks[0].open);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 100, true);
+        assert_eq!(s.events[4..], [(0x5a, true), (0x5a, false)]);
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn function_key_cancels_direct_wheel_instead_of_opening_the_other_one() {
+        let mut p = json!({"layers": {"base": {
+            "start": {"press": {"type": "keys", "keys": "T", "mode": "tap"}},
+            "ls.up": {"press": {"type": "keys", "keys": "W", "mode": "tap"}},
+            "rs.right": {"press": {"type": "keys", "keys": "D", "mode": "tap"}}
+        }}});
+        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
+        crate::profile::set_wheel_shortcut(&mut p, "rs", "right", "C");
+        let mut e = Engine::new(rt(p));
+        e.set_wheel_modes([WheelSideMode::Direct, WheelSideMode::Function]);
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 0, true);
+        assert!(e.wheel_hud().sticks[0].open && !e.wheel_hud().sticks[1].open);
+        assert!(e.wheel_hud().sticks[0].direct);
+
+        // Start cancels the Direct wheel. It must not open the Function wheel
+        // on the right, fire the latched Z, or fall through to Start -> T.
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 10, true);
+        assert!(s.events.is_empty());
+        assert!(!e.wheel_hud_open());
+
+        // While that press is held, the right stick also stays silent: no
+        // Function wheel and no ordinary D until the key is released.
+        raw.rs = [1.0, 0.0];
+        e.tick(&mut s, &raw, 20, true);
+        assert!(s.events.is_empty());
+        assert!(!e.wheel_hud_open());
+        raw.rs = [0.0, 0.0];
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 30, true);
+        assert!(s.events.is_empty());
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 40, true);
+        assert!(s.events.is_empty());
+
+        // A fresh Start press now opens the right Function wheel normally.
+        raw.buttons = XI_START;
+        e.tick(&mut s, &raw, 50, true);
+        let hud = e.wheel_hud();
+        assert!(hud.open && !hud.sticks[0].open && hud.sticks[1].open);
+        assert!(!hud.sticks[1].direct);
+        // While the Function wheel owns the HUD, the Direct side cannot stack
+        // a second wheel or leak its ordinary W binding.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 52, true);
+        assert!(s.events.is_empty());
+        assert!(!e.wheel_hud().sticks[0].open && e.wheel_hud().sticks[1].open);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 54, true);
+        assert!(s.events.is_empty());
+        raw.rs = [1.0, 0.0];
+        e.tick(&mut s, &raw, 60, true);
+        assert!(s.events.is_empty());
+        assert!(e.wheel_hud().sticks[1].dirs[3]);
+        raw.rs = [0.0, 0.0];
+        e.tick(&mut s, &raw, 70, true);
+        assert_eq!(s.events, vec![(0x43, true), (0x43, false)]);
+        assert!(!e.wheel_hud_open());
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 80, true);
+        assert_eq!(s.events.len(), 2);
+
+        // Left is Direct again; pushing it opens immediately and centre fires Z.
+        raw.ls = [0.0, 1.0];
+        e.tick(&mut s, &raw, 90, true);
+        assert!(e.wheel_hud().sticks[0].open);
+        assert_eq!(s.events.len(), 2);
+        raw.ls = [0.0, 0.0];
+        e.tick(&mut s, &raw, 100, true);
+        assert_eq!(s.events[2..], [(0x5a, true), (0x5a, false)]);
         assert!(e.output.is_empty());
     }
 
@@ -2095,45 +2292,6 @@ mod tests {
         raw.rs = [0.0, 0.0];
         e.tick(&mut s, &raw, 40, true);
         assert_eq!(s.events.len(), 2);
-    }
-
-    #[test]
-    fn direct_and_function_wheels_work_together() {
-        let mut p = json!({"layers": {"base": {
-            "ls.up": {"press": {"type": "keys", "keys": "W", "mode": "tap"}},
-            "rs.right": {"press": {"type": "keys", "keys": "D", "mode": "tap"}}
-        }}});
-        crate::profile::set_wheel_shortcut(&mut p, "ls", "up", "Z");
-        crate::profile::set_wheel_shortcut(&mut p, "rs", "right", "C");
-        let mut e = Engine::new(rt(p));
-        e.set_wheel_modes([WheelSideMode::Direct, WheelSideMode::Function]);
-        let mut s = MockSink::default();
-        let mut raw = RawController::default();
-        raw.ls = [0.0, 1.0];
-        e.tick(&mut s, &raw, 0, true);
-        assert!(e.wheel_hud().sticks[0].open && !e.wheel_hud().sticks[1].open);
-
-        raw.buttons = XI_START;
-        raw.rs = [1.0, 0.0];
-        e.tick(&mut s, &raw, 10, true);
-        let hud = e.wheel_hud();
-        assert!(hud.sticks[0].open && hud.sticks[1].open);
-        assert!(hud.sticks[0].dirs[0] && hud.sticks[1].dirs[3]);
-        assert!(s.events.is_empty());
-
-        raw.rs = [0.0, 0.0];
-        e.tick(&mut s, &raw, 20, true);
-        assert_eq!(s.events, vec![(0x43, true), (0x43, false)]);
-        assert!(e.wheel_hud().sticks[0].open);
-        assert!(!e.wheel_hud().sticks[1].open);
-
-        raw.ls = [0.0, 0.0];
-        e.tick(&mut s, &raw, 30, true);
-        assert_eq!(s.events[2..], [(0x5a, true), (0x5a, false)]);
-        assert!(!e.wheel_hud_open());
-        raw.buttons = 0;
-        e.tick(&mut s, &raw, 40, true);
-        assert!(e.output.is_empty());
     }
 
     #[test]

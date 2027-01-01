@@ -25,8 +25,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.17-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.17-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.17-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.18-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.18-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.18-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -55,13 +55,13 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
   - 顶部 **“启用呼出轮盘”** 开关，默认开启；关闭后不打开径向菜单，功能键和两只摇杆都按普通映射处理。状态保存在 `radial.json` 的 `enabled`。
   - **每只摇杆的呼出方式互相独立**：每张卡片可以选“功能键呼出”“直接推呼出”或“不呼出”，分别保存在 `radial.json` 的 `leftMode` / `rightMode`（`function` / `direct` / `off`，默认都是 `function`）。
     - **功能键呼出**：按住功能键（Xbox 默认 Start，可在“设置 → 手柄”更改）再推这只摇杆；即使当前配置里还没填任何轮盘快捷键，也会显示一个空的轮盘（未设置的方向不触发，也不会回退到摇杆平时映射）。
-    - **直接推呼出**：不用按功能键。推过这只摇杆的“方向触发幅度”后就会打开轮盘（此时不选中任何方向）；继续推到 **“触发快捷键幅度”** 滑杆（默认 80%，范围 30%–100%，保存在 `radial.json` 的 `leftDirectThreshold` / `rightDirectThreshold`）才算选中并**锁定方向**。锁定后往回松手也会保持选中，摇杆回到中间时一定触发所选项；没到触发幅度就松手才会取消且不触发。轮盘打开期间该侧摇杆接管普通映射，关闭后恢复。建议把这个幅度设得高于该摇杆的“方向触发幅度”，否则一打开就已经处于选中状态，没有取消的余地。如果这个配置里没有任何轮盘快捷键，直接推不生效，仍走普通映射。
+    - **直接推呼出**：不用按功能键。推过这只摇杆的“方向触发幅度”后就会打开轮盘（此时不选中任何方向）；继续推到 **“触发快捷键幅度”** 滑杆（默认 80%，范围 30%–100%，保存在 `radial.json` 的 `leftDirectThreshold` / `rightDirectThreshold`）才算选中并**锁定方向**。锁定后往回松手也会保持选中，摇杆回到中间时一定触发所选项；没到触发幅度就松手才会取消且不触发。轮盘打开期间该侧摇杆接管普通映射，关闭后恢复；此时**按一下功能键会取消这个轮盘**，不触发方向，也不会触发功能键自身的普通绑定。这次按下不会打开功能键侧的轮盘；取消后要等这只摇杆回中并松开功能键，才能再次呼出。轮盘底部会显示“按 Start 取消”的提示（显示实际功能键名）。建议把这个幅度设得高于该摇杆的“方向触发幅度”，否则一打开就已经处于选中状态，没有取消的余地。如果这个配置里没有任何轮盘快捷键，直接推不生效，仍走普通映射。
     - **不呼出**：这只摇杆始终走普通映射，不会被功能键或直接推呼出轮盘（已填写的轮盘快捷键会保留，方便以后切回）。
-    - 只要至少一侧设为“功能键呼出”，功能键只打开那些功能键侧的轮盘；其余情况功能键走普通映射。早期版本里每只摇杆单独设置的长按呼出键已停用。
+    - 只要至少一侧设为“功能键呼出”，功能键只打开那些功能键侧的轮盘；其余情况功能键走普通映射。例外：直接推轮盘已经打开时，功能键优先用于取消它（见上），这次按下不打开功能键侧轮盘。早期版本里每只摇杆单独设置的长按呼出键已停用。
   - **轮盘材质** 可在“浅色磨砂”和“烟熏磨砂”之间切换，保存在 `radial.json` 的 `material`（`light` / `dark`，默认 `light`）；两种材质都去掉了外圈阴影。
   - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。点击方向输入框后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`；留空的方向不触发。还可以为方向起一个显示名称（最多 24 字符）。
-  - 推动一侧的摇杆选择方向，**摇杆回到中间时触发并关闭**（直接推呼出要先把摇杆推到“触发快捷键幅度”才算选中并锁定方向；锁定后松手回中必触发，没到就松手会取消）。只按住功能键不会触发。轮盘打开时该侧摇杆临时按方向处理（旋钮模式暂停，关闭后恢复）。
-  - **左右摇杆各管各的**：例如只让左侧“直接推呼出”、右侧“不呼出”，则左侧直接推呼出轮盘，右侧始终走普通映射；若两边都设为“功能键呼出”，按住功能键会同时显示两个轮盘，它们各自选择、各自回中触发。
+  - 推动一侧的摇杆选择方向，**摇杆回到中间时触发并关闭**（直接推呼出要先把摇杆推到“触发快捷键幅度”才算选中并锁定方向；锁定后松手回中必触发，没到就松手会取消；直接推轮盘打开时按功能键可直接取消且不触发）。只按住功能键不会触发。轮盘打开时该侧摇杆临时按方向处理（旋钮模式暂停，关闭后恢复）。
+  - **左右摇杆各管各的**：例如只让左侧“直接推呼出”、右侧“不呼出”，则左侧直接推呼出轮盘，右侧始终走普通映射；若两边都设为“功能键呼出”，按住功能键会同时显示两个轮盘，它们各自选择、各自回中触发。若一侧直接推呼出的轮盘已经打开，另一侧的功能键轮盘不会在这次按下时打开，直到功能键松开再按。
   - 每个摇杆的 8 个方向在专属轮盘层 `__wheel_ls` / `__wheel_rs` 中写入 `block`，未设置的方向不会透传到平时绑定。
 - **径向菜单（原生 GDI+ 悬浮窗）**：无外阴影的浅色或烟熏磨砂玻璃卡片，当前方向以图标同款的蓝紫渐变高亮；窗口置顶、鼠标穿透、不抢焦点，主窗口藏在托盘时也能弹出。材质/位置/大小/旋转在“呼出轮盘”页调整并即时保存（`radial.json` 的 `material`/`x`/`y`/`size` 等）。呼出轮盘页的选中态、位置预览和滑杆也统一为图标的蓝紫配色（“运行中”、连接状态和手柄 A 键仍保留语义绿色）。
 - **轮盘背景模糊度**：呼出轮盘页的“背景模糊”滑杆可在 0–30 之间调整磨砂玻璃背后的模糊程度（默认 10，0 为关闭），保存在 `radial.json` 的 `blur`，并随轮盘大小缩放。圆角采用类似 iOS 的连续圆角（corner smoothing 0.6），圆角与直边之间曲率平缓过渡，并配合逐像素抗锯齿。背景图目前仍是打开菜单时截取的那一帧，不会实时刷新。
@@ -113,13 +113,13 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.17-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.18-setup.exe`。
 
 说明：
 
 - 如果仓库所在路径包含非 ASCII 字符，GNU `ld` 可能无法处理目标目录。可把 `CARGO_TARGET_DIR` 设为纯 ASCII 路径，例如 `$env:CARGO_TARGET_DIR = 'D:\padmate-rs-target'`；脚本会通过 `cargo metadata` 读取实际 target 目录。
 - 仓库不提交 `.cargo/config.toml`；如需使用 crates.io 镜像或自定义 `target-dir`，请在自己的 `.cargo/config.toml` 中配置。
-- 运行测试：`cargo test --lib`（74 项，覆盖键位解析、映射引擎、层/块、摇杆模式、每侧轮盘、磨砂材质、配置规则、数据迁移、导入和桌面集成等）。
+- 运行测试：`cargo test --lib`（75 项，覆盖键位解析、映射引擎、层/块、摇杆模式、每侧轮盘、磨砂材质、配置规则、数据迁移、导入和桌面集成等）。
 - `padmate-rs/ui/` 是已构建好的前端产物；其源码在 `app/`（来自上游 padmate 的 `app/` 快照，MIT，已包含本项目的界面改动）。重新构建前端请参考 `app/package.json` 中的脚本，并把 renderer 的输出目录放到 `padmate-rs/ui/`；普通使用者不需要重新构建前端。
 
 ## 项目结构
