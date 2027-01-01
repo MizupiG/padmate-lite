@@ -1294,6 +1294,8 @@ unsafe fn draw_text_aligned(
     if !font.is_null() {
         let (bx, bw) = if align == StringAlignmentNear {
             (cx, max_w)
+        } else if align == StringAlignmentFar {
+            (cx - max_w, max_w)
         } else {
             (cx - (max_w + 8.0) / 2.0, max_w + 8.0)
         };
@@ -1373,8 +1375,25 @@ unsafe fn draw_text_left(
     draw_text_aligned(g, family, text, size, bold, color, x, cy, max_w, min_size, StringAlignmentNear);
 }
 
-/// Text shown at the bottom of a Direct-mode card. The function key only
-/// cancels the menu while a Direct wheel is actually open.
+#[allow(clippy::too_many_arguments)]
+unsafe fn draw_text_right(
+    g: *mut GpGraphics,
+    family: *mut GpFontFamily,
+    text: &str,
+    size: f32,
+    bold: bool,
+    color: u32,
+    right: f32,
+    cy: f32,
+    max_w: f32,
+    min_size: f32,
+) {
+    draw_text_aligned(g, family, text, size, bold, color, right, cy, max_w, min_size, StringAlignmentFar);
+}
+
+/// Text shown at the top-right of a Direct-mode card, opposite the stick
+/// label. The function key only cancels the menu while a Direct wheel is
+/// actually open.
 fn wheel_cancel_hint(hud: &WheelHud, stick: &WheelStickHud) -> Option<String> {
     (stick.open && stick.direct && !hud.function_label.is_empty())
         .then(|| format!("按 {} 取消", hud.function_label))
@@ -1648,19 +1667,18 @@ fn render(
         );
 
         if let Some(hint) = wheel_cancel_hint(hud, stick) {
-            // Keep the hint in the original bottom row, but small enough that
-            // its ink stays below the outer guide ring (which ends at y=193.5).
-            draw_text(
+            // Right-aligned on the title row, with the card's 14px inset.
+            draw_text_right(
                 g,
                 family,
                 &hint,
-                6.0,
+                8.5,
                 false,
                 pal.tile_label,
-                cx,
-                CARD_Y + CARD_H - 9.5,
-                150.0,
-                5.5,
+                CARD_X + CARD_W - 14.0,
+                CARD_Y + 18.0,
+                108.0,
+                6.0,
             );
         }
 

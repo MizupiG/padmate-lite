@@ -25,8 +25,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.20-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.20-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.20-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.21-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.21-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.21-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -113,7 +113,7 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.20-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.21-setup.exe`。
 
 说明：
 
