@@ -54082,9 +54082,9 @@ const sectorClipPath = (angle, halfSpan) => {
 const RADIAL_SIZE_MIN = 0.6;
 const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
-const RADIAL_BLUR_MIN = 0;
-const RADIAL_BLUR_MAX = 30;
-const RADIAL_BLUR_DEFAULT = 10;
+const RADIAL_TRANSPARENCY_MIN = 0;
+const RADIAL_TRANSPARENCY_MAX = 92;
+const RADIAL_TRANSPARENCY_DEFAULT = 69;
 const RADIAL_DIRECT_MIN = 0.3;
 const RADIAL_DIRECT_MAX = 1;
 const RADIAL_DIRECT_DEFAULT = 0.8;
@@ -54095,7 +54095,7 @@ const DEFAULT_RADIAL = {
   y: 0.5,
   rotation: 0,
   size: RADIAL_SIZE_DEFAULT,
-  blur: RADIAL_BLUR_DEFAULT,
+  transparency: RADIAL_TRANSPARENCY_DEFAULT,
   leftMode: "function",
   rightMode: "function",
   leftDirectThreshold: RADIAL_DIRECT_DEFAULT,
@@ -54106,7 +54106,12 @@ const normaliseRadial = (value) => {
   const rotation = Number.isFinite(value.rotation) ? (Math.round(value.rotation ?? 0) % 360 + 360) % 360 : 0;
   const clamp2 = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : 0.5;
   const clampSize = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number)) : RADIAL_SIZE_DEFAULT;
-  const clampBlur = (number) => typeof number === "number" && Number.isFinite(number) ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number))) : RADIAL_BLUR_DEFAULT;
+  const clampTransparency = (number) => typeof number === "number" && Number.isFinite(number) ? Math.round(
+    Math.min(
+      RADIAL_TRANSPARENCY_MAX,
+      Math.max(RADIAL_TRANSPARENCY_MIN, number)
+    )
+  ) : RADIAL_TRANSPARENCY_DEFAULT;
   const clampDirect = (number) => typeof number === "number" && Number.isFinite(number) ? Math.min(RADIAL_DIRECT_MAX, Math.max(RADIAL_DIRECT_MIN, number)) : RADIAL_DIRECT_DEFAULT;
   const normaliseMode = (mode) => mode === "direct" || mode === "off" ? mode : "function";
   return {
@@ -54116,7 +54121,7 @@ const normaliseRadial = (value) => {
     y: clamp2(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
     size: clampSize(value.size),
-    blur: clampBlur(value.blur),
+    transparency: clampTransparency(value.transparency),
     leftMode: normaliseMode(value.leftMode),
     rightMode: normaliseMode(value.rightMode),
     leftDirectThreshold: clampDirect(value.leftDirectThreshold),
@@ -54686,6 +54691,34 @@ function WheelWorkspace({
                 "磨砂背景由 Windows 原生亚克力实时提供，会跟随后面的窗口更新；模糊由系统决定，应用内不提供强度调节。",
                 "The frosted backdrop uses Windows' native acrylic in real time and follows the window behind it. The blur is controlled by Windows and has no in-app strength setting."
               ) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "面板透明度", "Panel transparency") }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "wheel-position-slider wheel-transparency-slider", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "input",
+                    {
+                      type: "range",
+                      min: RADIAL_TRANSPARENCY_MIN,
+                      max: RADIAL_TRANSPARENCY_MAX,
+                      step: 1,
+                      value: radial.transparency,
+                      "aria-label": tx$5(language, "面板透明度", "Panel transparency"),
+                      onChange: (event) => updateRadial({
+                        transparency: Number(event.currentTarget.value)
+                      })
+                    }
+                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("output", { children: [
+                    Math.round(radial.transparency),
+                    "%"
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "wheel-setting-note", children: tx$5(
+                  language,
+                  "数值越高，面板越透明，越能透出后面的窗口；默认 69%，最高 92%（避免完全看不见）。",
+                  "Higher lets more of the window behind show through; default 69%, capped at 92% so the panel stays visible."
+                ) })
+              ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-setting-row", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "wheel-setting-label", children: tx$5(language, "手柄旋转", "Controller rotation") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "wheel-segment", children: [0, 90, 180, 270].map((degrees) => /* @__PURE__ */ jsxRuntimeExports.jsxs(

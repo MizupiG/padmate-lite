@@ -83,7 +83,11 @@ fn main() {
         _ => hud.sticks[0] = stick(false),
     }
     let mut view = RadialHud::new().expect("radial HUD");
-    let end = Instant::now() + Duration::from_secs(20);
+    let seconds = std::env::var("PADMATE_RADIAL_PREVIEW_SECS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(20);
+    let end = Instant::now() + Duration::from_secs(seconds);
     while Instant::now() < end {
         view.update(&hud);
         std::thread::sleep(Duration::from_millis(120));

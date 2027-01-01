@@ -209,14 +209,23 @@ extern "system" {
 /// Ask DWM to paint live acrylic behind a plain, non-layered popup. The accent
 /// is applied only after that window is on screen; a layered ULW surface on
 /// top would otherwise hide it.
-fn apply_acrylic(hwnd: HWND, material: RadialMaterial) -> bool {
-    let gradient_color = match material {
-        RadialMaterial::Light => 0xCCF4F7FB,
-        RadialMaterial::Dark => 0xCC202020,
+fn apply_acrylic(hwnd: HWND, material: RadialMaterial, transparency: f64) -> bool {
+    let transparency = transparency.clamp(
+        profile::RADIAL_TRANSPARENCY_MIN,
+        profile::RADIAL_TRANSPARENCY_MAX,
+    );
+    let alpha = ((1.0 - transparency / 100.0) * 255.0).round() as u32;
+    // Baseline tint per material; the alpha byte is the user's transparency.
+    let rgb = match material {
+        RadialMaterial::Light => 0x00F4F7FB,
+        RadialMaterial::Dark => 0x00202020,
     };
+    let gradient_color = (alpha << 24) | rgb;
     let mut policy = AccentPolicy {
         accent_state: 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
-        accent_flags: 2,
+        // Flags=2 makes DWM add an extra darkening pass on top of the tint;
+        // 0 keeps the blur transparent and lets the selected material tint it.
+        accent_flags: 0,
         gradient_color,
         animation_id: 0,
     };
@@ -311,7 +320,7 @@ pub struct RadialHud {
     layout: Option<Layout>,
     last: Option<(WheelHud, RadialConfig)>,
     shown: bool,
-    acrylic_material: Option<RadialMaterial>,
+    acrylic_look: Option<(RadialMaterial, f64)>,
 }
 
 impl RadialHud {
@@ -392,7 +401,7 @@ impl RadialHud {
                 layout: None,
                 last: None,
                 shown: false,
-                acrylic_material: None,
+                acrylic_look: None,
             })
         }
     }
@@ -408,7 +417,7 @@ impl RadialHud {
         self.last = None;
         self.layout = None;
         self.surface = None;
-        self.acrylic_material = None;
+        self.acrylic_look = None;
     }
 
     pub fn is_visible(&self) -> bool {
@@ -435,7 +444,7 @@ impl RadialHud {
                 self.surface = Surface::new(layout.width, layout.height);
                 self.layout = Some(layout);
                 self.last = None;
-                self.acrylic_material = None;
+                self.acrylic_look = None;
                 if self.surface.is_some() {
                     let (ax, ay, aw, ah) = acrylic_bounds(layout);
                     SetWindowPos(self.acrylic, HWND_TOPMOST, ax, ay, aw, ah, SWP_NOACTIVATE);
@@ -489,9 +498,9 @@ impl RadialHud {
             }
             if !self.shown {
                 ShowWindow(self.acrylic, SW_SHOWNOACTIVATE);
-                if self.acrylic_material != Some(cfg.material) {
-                    apply_acrylic(self.acrylic, cfg.material);
-                    self.acrylic_material = Some(cfg.material);
+                if self.acrylic_look != Some((cfg.material, cfg.transparency)) {
+                    apply_acrylic(self.acrylic, cfg.material, cfg.transparency);
+                    self.acrylic_look = Some((cfg.material, cfg.transparency));
                 }
                 // Let DWM compose the acrylic once before adding WS_BORDER;
                 // applying the border in the same beat makes the accent fall
@@ -521,9 +530,9 @@ impl RadialHud {
                     SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
                 );
                 self.shown = true;
-            } else if self.acrylic_material != Some(cfg.material) {
-                apply_acrylic(self.acrylic, cfg.material);
-                self.acrylic_material = Some(cfg.material);
+            } else if self.acrylic_look != Some((cfg.material, cfg.transparency)) {
+                apply_acrylic(self.acrylic, cfg.material, cfg.transparency);
+                self.acrylic_look = Some((cfg.material, cfg.transparency));
             }
         }
     }

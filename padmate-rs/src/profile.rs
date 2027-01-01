@@ -86,10 +86,11 @@ impl RadialMaterial {
     }
 }
 
-/// Backdrop blur range, in logical pixels of the 312x340 design (0 = sharp).
-pub const RADIAL_BLUR_MIN: f64 = 0.0;
-pub const RADIAL_BLUR_MAX: f64 = 30.0;
-pub const RADIAL_BLUR_DEFAULT: f64 = 10.0;
+/// How transparent the acrylic tint may be, as a percentage. The upper bound
+/// keeps the card visible even over very bright or very dark backgrounds.
+pub const RADIAL_TRANSPARENCY_MIN: f64 = 0.0;
+pub const RADIAL_TRANSPARENCY_MAX: f64 = 92.0;
+pub const RADIAL_TRANSPARENCY_DEFAULT: f64 = 69.0;
 
 /// Direct-push trigger range as a fraction of the stick's full travel.
 pub const WHEEL_DIRECT_THRESHOLD_MIN: f64 = 0.3;
@@ -145,8 +146,8 @@ pub struct RadialConfig {
     pub size: f64,
     /// Frosted-glass material: "light" (the default) or "dark".
     pub material: RadialMaterial,
-    /// Backdrop blur radius in logical pixels (0 = no blur, max 30).
-    pub blur: f64,
+    /// Acrylic tint transparency in percent (higher = more see-through).
+    pub transparency: f64,
     /// How the left and right sticks open their own wheels.
     pub left_mode: WheelSideMode,
     pub right_mode: WheelSideMode,
@@ -164,7 +165,7 @@ impl Default for RadialConfig {
             rotation: 0,
             size: 0.7,
             material: RadialMaterial::Light,
-            blur: RADIAL_BLUR_DEFAULT,
+            transparency: RADIAL_TRANSPARENCY_DEFAULT,
             left_mode: WheelSideMode::Function,
             right_mode: WheelSideMode::Function,
             left_direct_threshold: WHEEL_DIRECT_THRESHOLD_DEFAULT,
@@ -204,9 +205,10 @@ impl RadialConfig {
                 _ => cfg.material,
             };
         }
-        if let Some(blur) = v.get("blur").and_then(|x| x.as_f64()) {
-            if blur.is_finite() {
-                cfg.blur = blur.clamp(RADIAL_BLUR_MIN, RADIAL_BLUR_MAX);
+        if let Some(transparency) = v.get("transparency").and_then(|x| x.as_f64()) {
+            if transparency.is_finite() {
+                cfg.transparency =
+                    transparency.clamp(RADIAL_TRANSPARENCY_MIN, RADIAL_TRANSPARENCY_MAX);
             }
         }
         cfg.left_mode =
@@ -236,7 +238,7 @@ impl RadialConfig {
             "rotation": self.rotation,
             "size": self.size,
             "material": self.material.as_str(),
-            "blur": self.blur,
+            "transparency": self.transparency,
             "leftMode": self.left_mode.as_str(),
             "rightMode": self.right_mode.as_str(),
             "leftDirectThreshold": self.left_direct_threshold,
@@ -1214,7 +1216,7 @@ mod tests {
             RadialConfig::from_value(&json!({"material": "unknown"})).material,
             RadialMaterial::Light
         );
-        assert_eq!(defaults.blur, RADIAL_BLUR_DEFAULT);
+        assert_eq!(defaults.transparency, RADIAL_TRANSPARENCY_DEFAULT);
         assert_eq!(defaults.left_mode, WheelSideMode::Function);
         assert_eq!(defaults.right_mode, WheelSideMode::Function);
         let direct = RadialConfig::from_value(&json!({"leftMode": "direct", "rightMode": "off"}));
@@ -1225,17 +1227,19 @@ mod tests {
         let unknown = RadialConfig::from_value(&json!({"leftMode": "bogus"}));
         assert_eq!(unknown.left_mode, WheelSideMode::Function);
         assert_eq!(
-            RadialConfig::from_value(&json!({"blur": 99.0})).blur,
-            RADIAL_BLUR_MAX
+            RadialConfig::from_value(&json!({"transparency": 99.0})).transparency,
+            RADIAL_TRANSPARENCY_MAX
         );
         assert_eq!(
-            RadialConfig::from_value(&json!({"blur": -4.0})).blur,
-            RADIAL_BLUR_MIN
+            RadialConfig::from_value(&json!({"transparency": -4.0})).transparency,
+            RADIAL_TRANSPARENCY_MIN
         );
-        assert_eq!(RadialConfig::from_value(&json!({"blur": 0.0})).blur, 0.0);
-        let blurry = RadialConfig::from_value(&json!({"blur": 17.0}));
-        assert_eq!(blurry.blur, 17.0);
-        assert_eq!(RadialConfig::from_value(&blurry.to_json()).blur, 17.0);
+        let clearer = RadialConfig::from_value(&json!({"transparency": 42.0}));
+        assert_eq!(clearer.transparency, 42.0);
+        assert_eq!(
+            RadialConfig::from_value(&clearer.to_json()).transparency,
+            42.0
+        );
         assert_eq!(defaults.left_direct_threshold, 0.8);
         assert_eq!(defaults.right_direct_threshold, 0.8);
         assert_eq!(defaults.wheel_direct_thresholds(), [0.8, 0.8]);

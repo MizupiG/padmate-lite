@@ -98,8 +98,8 @@ type RadialConfig = {
   rotation: number;
   /** Scale of the menu relative to its design size (0.6 to 1.5). */
   size: number;
-  /** Backdrop blur radius in logical pixels; 0 turns it off. */
-  blur: number;
+  /** Acrylic tint transparency in percent; higher shows more of the window behind. */
+  transparency: number;
   /** How each stick opens its own wheel. */
   leftMode: WheelSideMode;
   rightMode: WheelSideMode;
@@ -113,9 +113,9 @@ type WheelSideMode = "function" | "direct" | "off";
 const RADIAL_SIZE_MIN = 0.6;
 const RADIAL_SIZE_MAX = 1.5;
 const RADIAL_SIZE_DEFAULT = 0.7;
-const RADIAL_BLUR_MIN = 0;
-const RADIAL_BLUR_MAX = 30;
-const RADIAL_BLUR_DEFAULT = 10;
+const RADIAL_TRANSPARENCY_MIN = 0;
+const RADIAL_TRANSPARENCY_MAX = 92;
+const RADIAL_TRANSPARENCY_DEFAULT = 69;
 const RADIAL_DIRECT_MIN = 0.3;
 const RADIAL_DIRECT_MAX = 1;
 const RADIAL_DIRECT_DEFAULT = 0.8;
@@ -127,7 +127,7 @@ const DEFAULT_RADIAL: RadialConfig = {
   y: 0.5,
   rotation: 0,
   size: RADIAL_SIZE_DEFAULT,
-  blur: RADIAL_BLUR_DEFAULT,
+  transparency: RADIAL_TRANSPARENCY_DEFAULT,
   leftMode: "function",
   rightMode: "function",
   leftDirectThreshold: RADIAL_DIRECT_DEFAULT,
@@ -154,10 +154,15 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     typeof number === "number" && Number.isFinite(number)
       ? Math.min(RADIAL_SIZE_MAX, Math.max(RADIAL_SIZE_MIN, number))
       : RADIAL_SIZE_DEFAULT;
-  const clampBlur = (number: unknown) =>
+  const clampTransparency = (number: unknown) =>
     typeof number === "number" && Number.isFinite(number)
-      ? Math.round(Math.min(RADIAL_BLUR_MAX, Math.max(RADIAL_BLUR_MIN, number)))
-      : RADIAL_BLUR_DEFAULT;
+      ? Math.round(
+          Math.min(
+            RADIAL_TRANSPARENCY_MAX,
+            Math.max(RADIAL_TRANSPARENCY_MIN, number),
+          ),
+        )
+      : RADIAL_TRANSPARENCY_DEFAULT;
   const clampDirect = (number: unknown) =>
     typeof number === "number" && Number.isFinite(number)
       ? Math.min(RADIAL_DIRECT_MAX, Math.max(RADIAL_DIRECT_MIN, number))
@@ -171,7 +176,7 @@ const normaliseRadial = (value: Partial<RadialConfig>): RadialConfig => {
     y: clamp(value.y),
     rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0,
     size: clampSize(value.size),
-    blur: clampBlur(value.blur),
+    transparency: clampTransparency(value.transparency),
     leftMode: normaliseMode(value.leftMode),
     rightMode: normaliseMode(value.rightMode),
     leftDirectThreshold: clampDirect(value.leftDirectThreshold),
@@ -806,6 +811,34 @@ export function WheelWorkspace({
             "The frosted backdrop uses Windows' native acrylic in real time and follows the window behind it. The blur is controlled by Windows and has no in-app strength setting.",
           )}
         </p>
+        <div className="wheel-setting-row">
+          <span className="wheel-setting-label">
+            {tx(language, "面板透明度", "Panel transparency")}
+          </span>
+          <label className="wheel-position-slider wheel-transparency-slider">
+            <input
+              type="range"
+              min={RADIAL_TRANSPARENCY_MIN}
+              max={RADIAL_TRANSPARENCY_MAX}
+              step={1}
+              value={radial.transparency}
+              aria-label={tx(language, "面板透明度", "Panel transparency")}
+              onChange={(event) =>
+                updateRadial({
+                  transparency: Number(event.currentTarget.value),
+                })
+              }
+            />
+            <output>{Math.round(radial.transparency)}%</output>
+          </label>
+          <p className="wheel-setting-note">
+            {tx(
+              language,
+              "数值越高，面板越透明，越能透出后面的窗口；默认 69%，最高 92%（避免完全看不见）。",
+              "Higher lets more of the window behind show through; default 69%, capped at 92% so the panel stays visible.",
+            )}
+          </p>
+        </div>
         <div className="wheel-setting-row">
           <span className="wheel-setting-label">
             {tx(language, "手柄旋转", "Controller rotation")}

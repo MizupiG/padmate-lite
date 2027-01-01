@@ -25,8 +25,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.23-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.23-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.23-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.24-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.24-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.24-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -64,7 +64,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
   - **左右摇杆各管各的**：例如只让左侧“直接推呼出”、右侧“不呼出”，则左侧直接推呼出轮盘，右侧始终走普通映射；若两边都设为“功能键呼出”，按住功能键会同时显示两个轮盘，它们各自选择、各自回中触发。若一侧直接推呼出的轮盘已经打开，另一侧的功能键轮盘不会在这次按下时打开，直到功能键松开再按。
   - 每个摇杆的 8 个方向在专属轮盘层 `__wheel_ls` / `__wheel_rs` 中写入 `block`，未设置的方向不会透传到平时绑定。
 - **径向菜单（原生 GDI+ 悬浮窗）**：无外阴影的浅色或烟熏磨砂玻璃卡片，当前方向以图标同款的蓝紫渐变高亮；窗口置顶、鼠标穿透、不抢焦点，主窗口藏在托盘时也能弹出。材质/位置/大小/旋转在“呼出轮盘”页调整并即时保存（`radial.json` 的 `material`/`x`/`y`/`size` 等）。呼出轮盘页的选中态、位置预览和滑杆也统一为图标的蓝紫配色（“运行中”、连接状态和手柄 A 键仍保留语义绿色）。
-- **实时的 Windows 亚克力背景**：轮盘背景改用系统原生的亚克力模糊，会跟随后面的窗口实时变化，不再自己截屏重算；因此性能开销很低，也不会有旧版实时刷新的 CPU 负担。卡片在 Windows 11 上由 DWM 按系统圆角裁剪（固定的系统圆角，非连续圆角）。
+- **实时的 Windows 亚克力背景**：轮盘背景改用系统原生的亚克力模糊，会跟随后面的窗口实时变化，不再自己截屏重算；因此性能开销很低，也不会有旧版实时刷新的 CPU 负担。卡片在 Windows 11 上由 DWM 按系统圆角裁剪（固定的系统圆角，非连续圆角）。“呼出轮盘”页的 **“面板透明度”** 滑杆可调整面板的通透程度（数值越高越透明；默认 69%，最高 92%，避免面板完全看不见），保存在 `radial.json` 的 `transparency`。原生模糊强度由系统决定，应用内不再提供模糊度设置。
 - **开机自启动**：设置页的 **“登录时启动”** 开关（默认关闭）。开启时写入当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 值 `padmate-lite`，命令为 `"<安装目录>\padmate-lite.exe" --tray`：登录后只驻留托盘，不弹出主窗口；点击托盘图标才打开窗口。不需要管理员权限，关闭即删除；旧版只写了路径的自启动项会在启动或覆盖安装时自动补上 `--tray`。
 - **按软件自动切换配置**：配置页的“用于”旁点“添加软件”，支持三种方式：
   - **点选窗口…**：切到目标程序并点击它的窗口，读取当前前台程序的 exe；不读取窗口标题。
@@ -113,7 +113,7 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.23-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.24-setup.exe`。
 
 说明：
 

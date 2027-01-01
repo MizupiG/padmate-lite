@@ -2025,7 +2025,7 @@ impl Ui {
         let cfg = RadialConfig {
             enabled: current.enabled,
             material: current.material,
-            blur: current.blur,
+            transparency: current.transparency,
             left_mode: current.left_mode,
             right_mode: current.right_mode,
             left_direct_threshold: current.left_direct_threshold,
