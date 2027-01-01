@@ -1648,17 +1648,19 @@ fn render(
         );
 
         if let Some(hint) = wheel_cancel_hint(hud, stick) {
+            // Keep the hint in the original bottom row, but small enough that
+            // its ink stays below the outer guide ring (which ends at y=193.5).
             draw_text(
                 g,
                 family,
                 &hint,
-                8.5,
+                6.0,
                 false,
                 pal.tile_label,
                 cx,
                 CARD_Y + CARD_H - 9.5,
                 150.0,
-                6.0,
+                5.5,
             );
         }
 
