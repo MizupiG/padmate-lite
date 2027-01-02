@@ -323,6 +323,29 @@ pub struct RadialHud {
     acrylic_look: Option<(RadialMaterial, f64)>,
 }
 
+/// Create the non-layered window that carries the DWM acrylic accent. A fresh
+/// window is needed for every show: once an accented window has been hidden,
+/// re-applying the accent to the same WS_BORDER window leaves it solid white.
+unsafe fn create_acrylic_window() -> HWND {
+    let hinst = GetModuleHandleW(std::ptr::null());
+    let class = wide(HUD_CLASS);
+    let title = wide("padmate径向菜单");
+    CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+        class.as_ptr(),
+        title.as_ptr(),
+        WS_POPUP,
+        0,
+        0,
+        100,
+        100,
+        null_mut(),
+        null_mut(),
+        hinst,
+        null_mut(),
+    )
+}
+
 impl RadialHud {
     pub fn new() -> Option<Self> {
         unsafe {
@@ -374,20 +397,7 @@ impl RadialHud {
                 GdiplusShutdown(token);
                 return None;
             }
-            let acrylic = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
-                class.as_ptr(),
-                title.as_ptr(),
-                WS_POPUP,
-                0,
-                0,
-                100,
-                100,
-                null_mut(),
-                null_mut(),
-                hinst,
-                null_mut(),
-            );
+            let acrylic = create_acrylic_window();
             if acrylic.is_null() {
                 DestroyWindow(hwnd);
                 GdiplusShutdown(token);
@@ -407,12 +417,19 @@ impl RadialHud {
     }
 
     fn hide(&mut self) {
+        let was_shown = self.shown;
         if self.shown {
             unsafe {
                 ShowWindow(self.hwnd, SW_HIDE);
                 ShowWindow(self.acrylic, SW_HIDE);
             }
             self.shown = false;
+        }
+        if was_shown {
+            unsafe {
+                DestroyWindow(self.acrylic);
+                self.acrylic = create_acrylic_window();
+            }
         }
         self.last = None;
         self.layout = None;
@@ -431,6 +448,14 @@ impl RadialHud {
         if visible.is_empty() {
             self.hide();
             return;
+        }
+        if self.acrylic.is_null() {
+            unsafe {
+                self.acrylic = create_acrylic_window();
+            }
+            if self.acrylic.is_null() {
+                return;
+            }
         }
         unsafe {
             let layout = compute_layout(&cfg);

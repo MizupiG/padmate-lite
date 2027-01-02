@@ -88,7 +88,15 @@ fn main() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(20);
     let end = Instant::now() + Duration::from_secs(seconds);
+    let cycle = std::env::var_os("PADMATE_RADIAL_PREVIEW_CYCLE").is_some();
+    let mut shown = true;
+    let mut last_toggle = Instant::now();
     while Instant::now() < end {
+        if cycle && last_toggle.elapsed() >= Duration::from_millis(1800) {
+            shown = !shown;
+            hud.open = shown;
+            last_toggle = Instant::now();
+        }
         view.update(&hud);
         std::thread::sleep(Duration::from_millis(120));
     }
