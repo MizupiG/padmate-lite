@@ -124,8 +124,10 @@ export function wheelShortcut(
     wheelControlName(stick, dir),
   ) as ProfileBinding;
   const action = actionOf(binding?.press);
-  if (action?.type !== "keys" || typeof action.keys !== "string") return "";
-  return action.keys;
+  if (action?.type !== "keys") return "";
+  if (typeof action.keys === "string") return action.keys;
+  if (Array.isArray(action.keys)) return action.keys.join(", ");
+  return "";
 }
 
 /** The name shown on the radial menu for a configured direction (empty if none). */
@@ -271,15 +273,23 @@ export function setWheelShortcut(
   let next = structuredClone(profile) as Profile;
   const layer = wheelLayerName(stick);
   const control = wheelControlName(stick, dir);
-  if (!chord) {
+  // The editor shows a quick sequence as "6, Enter". Commas separate the
+  // key taps; a single chord such as "LCtrl+Z" still stays a plain string.
+  const steps = chord
+    .split(",")
+    .map((step) => step.trim())
+    .filter(Boolean);
+  if (steps.length === 0) {
     // Nothing to clear (no shortcut, no layer): leave the object untouched.
     if (wheelShortcut(next, stick, dir) === "") return profile;
     next = setBinding(next, layer, control, {
       block: true,
     } as ProfileBinding) as Profile;
   } else {
+    // Keep the common single-chord shape identical to older profiles.
+    const keys = steps.length === 1 ? steps[0] : steps;
     const binding: ProfileBinding = {
-      press: { type: "keys", keys: chord, mode: "tap" },
+      press: { type: "keys", keys, mode: "tap" },
     };
     // Replacing a chord keeps the user's custom name, as in profile.rs.
     const label = wheelLabel(next, stick, dir);

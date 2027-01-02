@@ -12,6 +12,7 @@ import type { Profile } from "../../shared/generated/schema";
 import { type CaptureStep, ShortcutRecorder } from "../drawer/capture-recorder";
 import type { EditorStore } from "../editor/editor-store";
 import { functionKeyName } from "../editor/key-view";
+import { normaliseChord } from "../editor/shortcut-keys";
 import {
   detachWheelTrigger,
   setWheelLabel,
@@ -365,6 +366,9 @@ function ShortcutField({
 }) {
   const [active, setActive] = useState(false);
   const [captured, setCaptured] = useState<string | null>(null);
+  const [manual, setManual] = useState<string | null>(null);
+  const [manualInvalid, setManualInvalid] = useState(false);
+  const manualInput = useRef<HTMLInputElement>(null);
   const recorder = useRef(new ShortcutRecorder());
   const ended = useRef(true);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -375,6 +379,9 @@ function ShortcutField({
     clearTimeout(hold.current);
     hold.current = undefined;
   }, []);
+  useEffect(() => {
+    if (manual !== null) manualInput.current?.focus();
+  }, [manual]);
   const apply = useCallback(
     (step: CaptureStep) => {
       if (ended.current) return;
@@ -460,7 +467,7 @@ function ShortcutField({
   }, [active, apply, clearHold]);
   useEffect(() => clearHold, [clearHold]);
   const start = () => {
-    if (active || disabled) return;
+    if (active || disabled || manual !== null) return;
     recorder.current = new ShortcutRecorder();
     ended.current = false;
     setCaptured(null);
@@ -476,32 +483,81 @@ function ShortcutField({
     apply(recorder.current.end());
     setActive(false);
   };
+  const commitManual = () => {
+    if (manual === null) return;
+    const steps = manual
+      .split(/[,，]/)
+      .map((step) => step.trim())
+      .filter(Boolean);
+    const normalised = steps.map(normaliseChord);
+    if (normalised.some((chord) => chord === null)) {
+      setManualInvalid(true);
+      return;
+    }
+    setManual(null);
+    setManualInvalid(false);
+    const next = (normalised as string[]).join(", ");
+    if (next !== value) onCommit(next);
+  };
   const shown = active ? (captured ?? "") : value;
   return (
     <div className="wheel-capture-field">
       <input
+        ref={manualInput}
         id={id}
         className="input wheel-shortcut-input"
         type="text"
-        readOnly
-        value={shown}
+        readOnly={manual === null}
+        value={manual ?? shown}
         disabled={disabled}
+        aria-invalid={manualInvalid || undefined}
         data-capturing={active || undefined}
         spellCheck={false}
         autoComplete="off"
-        title={tx(
-          language,
-          "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发",
-          "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing",
-        )}
+        title={
+          manual !== null
+            ? tx(
+                language,
+                "输入按顺序按下的快捷键，用逗号分隔，例如 6, Enter；Enter 确认，Esc 取消",
+                "Type shortcuts in order, separated by commas, e.g. 6, Enter; Enter applies, Esc cancels",
+              )
+            : tx(
+                language,
+                "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发。要顺序按多个键，请使用右侧的“多键”按钮",
+                "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing. For a sequence, use the “Sequence” button",
+              )
+        }
         placeholder={
-          active
-            ? tx(language, "请按下快捷键…", "Press a shortcut…")
-            : tx(language, "点击后按下快捷键", "Click to record a shortcut")
+          manual !== null
+            ? tx(language, "例如 6, Enter", "e.g. 6, Enter")
+            : active
+              ? tx(language, "请按下快捷键…", "Press a shortcut…")
+              : tx(language, "点击后按下快捷键", "Click to record a shortcut")
         }
         onClick={start}
-        onBlur={end}
+        onChange={(event) => {
+          if (manual !== null) {
+            setManual(event.target.value);
+            setManualInvalid(false);
+          }
+        }}
+        onBlur={() => {
+          if (manual !== null) commitManual();
+          else end();
+        }}
         onKeyDown={(event) => {
+          if (manual !== null) {
+            event.stopPropagation();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitManual();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              setManual(null);
+              setManualInvalid(false);
+            }
+            return;
+          }
           if (!active) {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
@@ -533,7 +589,29 @@ function ShortcutField({
           event.stopPropagation();
         }}
       />
-      {!!value && !active && !disabled && (
+      {manual === null && !active && !disabled && (
+        <button
+          type="button"
+          className="wheel-capture-sequence"
+          aria-label={tx(
+            language,
+            "输入顺序快捷键",
+            "Enter a shortcut sequence",
+          )}
+          title={tx(
+            language,
+            "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
+            "Enter several shortcuts in order, separated by commas, e.g. 6, Enter",
+          )}
+          onClick={() => {
+            setManualInvalid(false);
+            setManual(value);
+          }}
+        >
+          {tx(language, "多键", "Seq")}
+        </button>
+      )}
+      {!!value && !active && !disabled && manual === null && (
         <button
           type="button"
           className="wheel-capture-clear"

@@ -121,12 +121,19 @@ pub struct KeysAction {
     pub chords: Vec<Chord>,
     /// None means the padmate default: modifiers-only / Space / mouse => hold.
     pub mode: Option<KeyMode>,
+    /// A key list is a quick sequence: every chord is tapped in order. Like
+    /// padmate, a sequence is always a tap and never holds its keys down.
+    pub sequence: bool,
     pub raw: String,
 }
 
 impl KeysAction {
     pub fn effective_mode(&self, chord: &Chord) -> KeyMode {
-        self.mode.unwrap_or_else(|| default_mode(chord))
+        if self.sequence {
+            KeyMode::Tap
+        } else {
+            self.mode.unwrap_or_else(|| default_mode(chord))
+        }
     }
 }
 
@@ -252,16 +259,36 @@ fn parse_action(v: &Value) -> Option<Action> {
             let mut chords = Vec::new();
             let mut raw = String::new();
             let mut unsupported = false;
+            let mut sequence = false;
             if let Some(s) = keys.as_str() {
                 raw = s.to_string();
                 match crate::keys::parse_chord(s) {
                     Ok(c) => chords.push(c),
                     Err(_) => unsupported = true,
                 }
-            } else if keys.is_array() {
-                // padmate allows a list of chords (a quick sequence). We keep
-                // the first one for display/use; the rest is noted as unsupported.
-                unsupported = true;
+            } else if let Some(items) = keys.as_array() {
+                // padmate's quick sequence: each entry is a complete chord,
+                // tapped one after another. The original project only allows
+                // tap mode for these, which `effective_mode` enforces.
+                let mut parts = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(text) = item.as_str() else {
+                        unsupported = true;
+                        break;
+                    };
+                    match crate::keys::parse_chord(text) {
+                        Ok(chord) => {
+                            chords.push(chord);
+                            parts.push(text.trim().to_string());
+                        }
+                        Err(_) => {
+                            unsupported = true;
+                            break;
+                        }
+                    }
+                }
+                sequence = true;
+                raw = parts.join(", ");
             }
             let mode = match v.get("mode").and_then(|x| x.as_str()) {
                 Some("tap") => Some(KeyMode::Tap),
@@ -274,6 +301,7 @@ fn parse_action(v: &Value) -> Option<Action> {
                 Some(Action::Keys(KeysAction {
                     chords,
                     mode,
+                    sequence,
                     raw: raw.clone(),
                 }))
             }
@@ -1261,7 +1289,7 @@ impl Engine {
             .or(binding.tap.as_ref())
             .or(binding.hold.as_ref());
         if let Some(Action::Keys(ka)) = action {
-            if let Some(chord) = ka.chords.first() {
+            for chord in &ka.chords {
                 self.output.tap_chord(sink, chord);
             }
         }
@@ -1298,12 +1326,13 @@ impl Engine {
         match press {
             Some(Action::Keys(ka)) => {
                 if let Some(chord) = ka.chords.first() {
-                    match ka.effective_mode(chord) {
-                        KeyMode::Tap => self.output.tap_chord(sink, chord),
-                        KeyMode::Hold => {
-                            self.output.press_chord(sink, chord);
-                            g.press_held = Some(chord.clone());
+                    if ka.effective_mode(chord) == KeyMode::Tap {
+                        for chord in &ka.chords {
+                            self.output.tap_chord(sink, chord);
                         }
+                    } else {
+                        self.output.press_chord(sink, chord);
+                        g.press_held = Some(chord.clone());
                     }
                 }
             }
@@ -1342,8 +1371,8 @@ impl Engine {
         g.hold_pending = None;
         if let Some(tap) = g.tap_pending.take() {
             if let Action::Keys(ka) = tap {
-                if let Some(chord) = ka.chords.first() {
-                    // A tap action runs after release and always taps once.
+                // A tap action runs after release and always taps once.
+                for chord in &ka.chords {
                     self.output.tap_chord(sink, chord);
                 }
             }
@@ -1377,12 +1406,13 @@ impl Engine {
         match action {
             Action::Keys(ka) => {
                 if let Some(chord) = ka.chords.first() {
-                    match ka.effective_mode(chord) {
-                        KeyMode::Tap => self.output.tap_chord(sink, chord),
-                        KeyMode::Hold => {
-                            self.output.press_chord(sink, chord);
-                            g.hold_held = Some(chord.clone());
+                    if ka.effective_mode(chord) == KeyMode::Tap {
+                        for chord in &ka.chords {
+                            self.output.tap_chord(sink, chord);
                         }
+                    } else {
+                        self.output.press_chord(sink, chord);
+                        g.hold_held = Some(chord.clone());
                     }
                 }
             }
@@ -1482,6 +1512,33 @@ mod tests {
         raw.buttons = 0;
         e.tick(&mut s, &raw, 20, true);
         assert_eq!(s.events.last(), Some(&(0x20, false)));
+        assert!(e.output.is_empty());
+    }
+
+    #[test]
+    fn keys_array_taps_each_shortcut_in_order() {
+        let p = json!({"layers": {"base": {
+            "south": {"press": {"type": "keys", "keys": ["6", "Enter"], "mode": "hold"}}
+        }}});
+        let mut e = Engine::new(rt(p));
+        let mut s = MockSink::default();
+        let mut raw = RawController::default();
+        raw.buttons = XI_A;
+        e.tick(&mut s, &raw, 0, true);
+        assert_eq!(
+            s.events,
+            vec![
+                (0x36, true),
+                (0x36, false),
+                (0x0D, true),
+                (0x0D, false)
+            ],
+            "a key list taps every chord in order, even if it asks for hold"
+        );
+        e.tick(&mut s, &raw, 100, true);
+        assert_eq!(s.events.len(), 4, "a sequence never stays held");
+        raw.buttons = 0;
+        e.tick(&mut s, &raw, 120, true);
         assert!(e.output.is_empty());
     }
 

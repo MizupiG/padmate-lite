@@ -3422,8 +3422,12 @@
 }
 .wheel-capture-field .wheel-shortcut-input {
   width: 100%;
-  padding-right: 28px;
+  padding-right: 68px;
   cursor: pointer;
+}
+.wheel-capture-field .wheel-shortcut-input:not(:read-only) {
+  padding-right: 12px;
+  cursor: text;
 }
 .wheel-shortcut-input[data-capturing="true"] {
   border-color: var(--accent, #9a8cff);
@@ -3444,6 +3448,27 @@
   font-size: 17px;
   line-height: 1;
   cursor: pointer;
+}
+.wheel-capture-sequence {
+  position: absolute;
+  top: 50%;
+  right: 30px;
+  transform: translateY(-50%);
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: var(--bg-2, rgba(255, 255, 255, 0.04));
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wheel-capture-sequence:hover {
+  color: var(--text-1);
+  border-color: var(--accent, #9a8cff);
+  background: var(--bg-hover, rgba(255, 255, 255, 0.06));
 }
 .wheel-capture-clear:hover {
   color: var(--text-1);

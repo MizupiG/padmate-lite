@@ -158,6 +158,25 @@ describe("radial wheel shortcuts", () => {
     expect(wheelTrigger(clearedAll, "ls")).toBeNull();
   });
 
+  it("stores a comma-separated sequence as an ordered key list", () => {
+    let next = setWheelTrigger(base(), "ls", "rightshoulder");
+    next = setWheelShortcut(next, "ls", "up", "6,  Enter");
+    expect(next.layers.__wheel_ls?.["ls.up"]).toEqual({
+      press: { type: "keys", keys: ["6", "Enter"], mode: "tap" },
+    });
+    expect(wheelShortcut(next, "ls", "up")).toBe("6, Enter");
+    // Editing the name of a sequence still works: it is a real shortcut.
+    next = setWheelLabel(next, "ls", "up", "发送");
+    expect(wheelLabel(next, "ls", "up")).toBe("发送");
+    // A single chord keeps the compact string form used by older profiles.
+    next = setWheelShortcut(next, "ls", "up", "LCtrl+Z");
+    expect(next.layers.__wheel_ls?.["ls.up"]).toEqual({
+      press: { type: "keys", keys: "LCtrl+Z", mode: "tap" },
+      label: "发送",
+    });
+    expect(wheelShortcut(next, "ls", "up")).toBe("LCtrl+Z");
+  });
+
   it("stores a display name on a configured direction and follows the shortcut", () => {
     let next = setWheelShortcut(base(), "ls", "up", "LCtrl+Z");
     expect(wheelLabel(next, "ls", "up")).toBe("");
