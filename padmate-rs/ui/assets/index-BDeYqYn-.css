@@ -2136,6 +2136,35 @@
   color: var(--text-4);
   font-size: 12.5px;
 }
+.drawer-sequence-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: text;
+}
+.drawer-sequence-input::placeholder {
+  color: var(--text-4);
+}
+.drawer-sequence-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(76, 194, 255, 0.16);
+}
+.drawer-sequence-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.btn-ghost.drawer-sequence-btn {
+  height: 36px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
 .drawer-capture-wait {
   color: var(--accent);
   font-size: 12.5px;

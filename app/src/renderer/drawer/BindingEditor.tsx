@@ -52,7 +52,11 @@ import {
   stepKind,
   stepsAction,
 } from "../editor/sequence-model";
-import { effectiveKeysMode, type MouseKey } from "../editor/shortcut-keys";
+import {
+  effectiveKeysMode,
+  type MouseKey,
+  normaliseChord,
+} from "../editor/shortcut-keys";
 import { sortMacrosByName } from "../state/library-model";
 import { MacroContext, missingMacros } from "../state/macro-context";
 import type { Language } from "../state/store";
@@ -369,6 +373,8 @@ function ShortcutField({
   moves,
   stepIndex,
   kindLabel,
+  allowSequence = false,
+  onSequenceChange,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -384,12 +390,20 @@ function ShortcutField({
   stepIndex?: number;
   /** What the row's left cell says; the step's name when absent. */
   kindLabel?: string;
+  /** Whether "多键" may turn this single shortcut into a quick sequence. */
+  allowSequence?: boolean;
+  /** Called with the steps when a manual sequence has more than one chord. */
+  onSequenceChange?: (chords: string[]) => void;
 }) {
   const t = (zh: string, en: string) => editorText(language, zh, en);
   const [active, setActive] = useState(false);
   const [error, setError] = useState("");
   // The chord the running capture would commit, shown in the field.
   const [captured, setCaptured] = useState<string | null>(null);
+  // A sequence being typed by hand: "6, Enter". null while not editing.
+  const [manual, setManual] = useState<string | null>(null);
+  const manualOpen = manual !== null;
+  const manualRef = useRef<HTMLInputElement>(null);
   // The rules of the running capture, and whether it has ended: what comes
   // before the field has drawn the end (a burst of the wheel) is no more keys.
   const recorder = useRef(new ShortcutRecorder());
@@ -402,6 +416,11 @@ function ShortcutField({
     clearTimeout(hold.current);
     hold.current = undefined;
   }, []);
+  useEffect(() => {
+    if (!manualOpen) return;
+    manualRef.current?.focus();
+    manualRef.current?.select();
+  }, [manualOpen]);
   const latest = useRef({ value, onChange, physical, language });
   latest.current = { value, onChange, physical, language };
   // What the recorder says to do: show the chord so far, or end the capture
@@ -544,7 +563,7 @@ function ShortcutField({
   const start = () => {
     // Inside a disabled fieldset the button is off, but a click on the field
     // around it still arrives: nothing could be recorded.
-    if (active || button.current?.matches(":disabled")) return;
+    if (active || manualOpen || button.current?.matches(":disabled")) return;
     setError("");
     heldAfter.current = false;
     recorder.current = new ShortcutRecorder();
@@ -562,6 +581,40 @@ function ShortcutField({
     setError("");
     onChange("");
     button.current?.focus();
+  };
+  const cancelManual = () => {
+    setError("");
+    setManual(null);
+  };
+  const commitManual = () => {
+    if (manual === null) return;
+    const steps = manual
+      .split(/[,，]/)
+      .map((step) => step.trim())
+      .filter(Boolean);
+    const normalised = steps.map(normaliseChord);
+    if (normalised.some((chord) => chord === null)) {
+      setError(
+        t(
+          "快捷键格式不正确。用 + 连接同时按下的键，用逗号分隔先后顺序。",
+          "Shortcut not recognised. Join keys pressed together with + and separate steps with commas.",
+        ),
+      );
+      return;
+    }
+    const chords = normalised as string[];
+    setError("");
+    setManual(null);
+    if (chords.length === 0) {
+      if (latest.current.value !== "") latest.current.onChange("");
+      return;
+    }
+    if (chords.length === 1) {
+      if (chords[0] !== latest.current.value)
+        latest.current.onChange(chords[0]);
+      return;
+    }
+    onSequenceChange?.(chords);
   };
   // While capturing, the keys belong to the capture: they neither press the
   // focused button (Space, Enter) nor reach the page's own shortcuts.
@@ -636,16 +689,49 @@ function ShortcutField({
       onKeyUp={swallow}
       onBlur={(event) => {
         const leaving = !field.current?.contains(event.relatedTarget as Node);
-        if (active && leaving) apply(recorder.current.end());
-        if (leaving) heldAfter.current = false;
+        if (leaving) {
+          if (manualOpen) commitManual();
+          else if (active) apply(recorder.current.end());
+          heldAfter.current = false;
+        }
       }}
     >
       {variant === "full" ? (
         // biome-ignore lint/a11y/noStaticElementInteractions: the click starts the capture like the button inside, which is the keyboard's way in
         // biome-ignore lint/a11y/useKeyWithClickEvents: same
         <div className="drawer-capture" onClick={startFromField}>
-          <span className="drawer-capture-keys">{keys}</span>
-          {hasKeys && !active && (
+          <span className="drawer-capture-keys">
+            {manualOpen ? (
+              <input
+                ref={manualRef}
+                type="text"
+                className="drawer-sequence-input"
+                value={manual}
+                placeholder={t("例如 6, Enter", "e.g. 6, Enter")}
+                aria-label={t("输入顺序快捷键", "Enter sequential shortcut")}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(event) => {
+                  setManual(event.target.value);
+                  if (error) setError("");
+                }}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitManual();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    cancelManual();
+                  }
+                }}
+                onKeyUp={(event) => event.stopPropagation()}
+              />
+            ) : (
+              keys
+            )}
+          </span>
+          {hasKeys && !active && !manualOpen && (
             <button
               type="button"
               className="icon-btn bare drawer-capture-clear"
@@ -657,10 +743,28 @@ function ShortcutField({
             </button>
           )}
           <span className="drawer-capture-actions">
+            {allowSequence && !active && !manualOpen && (
+              <button
+                type="button"
+                className="btn-ghost drawer-sequence-btn"
+                title={t(
+                  "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
+                  "Enter several shortcuts in order, separated by commas (e.g. 6, Enter)",
+                )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setError("");
+                  setManual(value);
+                }}
+              >
+                {t("多键", "Sequence")}
+              </button>
+            )}
             <button
               ref={button}
               type="button"
               className="btn drawer-capture-btn"
+              disabled={manualOpen}
             >
               <span className="drawer-rec-dot" aria-hidden="true" />
               {captureLabel}
@@ -815,7 +919,11 @@ function KeysFields({
     onChange(stepsAction(next, value));
   };
   const addStep = (kind: NewStepKind) => {
-    const before: Step[] = steps ?? [{ keys: (keys?.keys as string) ?? "" }];
+    const before: Step[] =
+      steps ??
+      (Array.isArray(keys?.keys)
+        ? keys.keys.map((entry) => ({ keys: entry }))
+        : [{ keys: (keys?.keys as string) ?? "" }]);
     // A new wait is filled in at once; a shortcut is recorded.
     setSteps(
       [...before, newStep(kind)],
@@ -901,7 +1009,16 @@ function KeysFields({
               language={language}
               value={keys.keys as string}
               physical={physical}
+              allowSequence
               onChange={(next) => onChange({ ...keys, keys: next })}
+              onSequenceChange={(chords) =>
+                onChange(
+                  stepsAction(
+                    chords.map((keys) => ({ keys })),
+                    value,
+                  ),
+                )
+              }
             />
             {(gesture === "press" || gesture === "hold") &&
               typeof keys.keys === "string" &&

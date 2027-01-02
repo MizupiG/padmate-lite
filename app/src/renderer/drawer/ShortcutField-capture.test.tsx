@@ -160,7 +160,7 @@ describe("starting", () => {
       within(field)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["", "录入快捷键"]);
+    ).toEqual(["", "多键", "录入快捷键"]);
     expect(screen.queryByRole("button", { name: "鼠标" })).toBeNull();
     expect(screen.queryByTestId("shortcut-mouse")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "录入快捷键" }));
@@ -501,5 +501,31 @@ describe("the mouse is a key inside the window", () => {
       [...field.querySelectorAll("kbd")].map((cap) => cap.textContent),
     ).toEqual(["Shift", "X1"]);
     expect(c.idle()).toBe(true);
+  });
+
+  it("turns a comma-separated quick sequence into ordered key steps", () => {
+    render(<Draft initial={{ press: { type: "keys", keys: "F13" } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "多键" }));
+    const input = screen.getByRole("textbox", { name: "输入顺序快捷键" });
+    fireEvent.change(input, { target: { value: "6, Enter" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(press()).toEqual({
+      type: "keys",
+      keys: ["6", "Enter"],
+      mode: "tap",
+    });
+  });
+
+  it("keeps the field open and explains a bad manual shortcut", () => {
+    render(<Draft />);
+    fireEvent.click(screen.getByRole("button", { name: "多键" }));
+    const input = screen.getByRole("textbox", { name: "输入顺序快捷键" });
+    fireEvent.change(input, { target: { value: "6, NotAKey" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(
+      screen.getByRole("textbox", { name: "输入顺序快捷键" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/快捷键格式不正确/)).toBeTruthy();
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
   });
 });

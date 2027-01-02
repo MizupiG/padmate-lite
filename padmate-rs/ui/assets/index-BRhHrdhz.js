@@ -1,4 +1,4 @@
-import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as effectiveKeysMode, ap as maxSteps, aq as settleShortcut, ar as missingMacroText, as as movedStep, at as isReservedShortcut, au as newStep, av as stepsAction, aw as registrationsFor, ax as axisPosition, ay as usesOnlyBase, az as bindingMaps, aA as withoutMinRate, aB as isStickPress, aC as withoutOrphanLabels, aD as isIgnoredControl, aE as BASE_LAYER, aF as normaliseChord, aG as inheritedChips, aH as controllerChips, aI as calloutFor, aJ as bindingKey, aK as usesHighFunctionKey, aL as keyText, aM as isHoldAction, aN as clientExports } from "./control-names-CyxZxmB5.js";
+import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as stepsAction, ap as effectiveKeysMode, aq as maxSteps, ar as settleShortcut, as as missingMacroText, at as movedStep, au as isReservedShortcut, av as newStep, aw as normaliseChord, ax as registrationsFor, ay as axisPosition, az as usesOnlyBase, aA as bindingMaps, aB as withoutMinRate, aC as isStickPress, aD as withoutOrphanLabels, aE as isIgnoredControl, aF as BASE_LAYER, aG as inheritedChips, aH as controllerChips, aI as calloutFor, aJ as bindingKey, aK as usesHighFunctionKey, aL as keyText, aM as isHoldAction, aN as clientExports } from "./control-names-9rTe5Hq-.js";
 const createStoreImpl = (createState) => {
   let state;
   const listeners2 = /* @__PURE__ */ new Set();
@@ -49856,12 +49856,17 @@ function ShortcutField$1({
   onRemove,
   moves,
   stepIndex,
-  kindLabel
+  kindLabel,
+  allowSequence = false,
+  onSequenceChange
 }) {
   const t = (zh2, en2) => editorText(language, zh2, en2);
   const [active, setActive] = reactExports.useState(false);
   const [error2, setError] = reactExports.useState("");
   const [captured, setCaptured] = reactExports.useState(null);
+  const [manual, setManual] = reactExports.useState(null);
+  const manualOpen = manual !== null;
+  const manualRef = reactExports.useRef(null);
   const recorder = reactExports.useRef(new ShortcutRecorder());
   const ended = reactExports.useRef(true);
   const hold = reactExports.useRef(void 0);
@@ -49871,6 +49876,11 @@ function ShortcutField$1({
     clearTimeout(hold.current);
     hold.current = void 0;
   }, []);
+  reactExports.useEffect(() => {
+    if (!manualOpen) return;
+    manualRef.current?.focus();
+    manualRef.current?.select();
+  }, [manualOpen]);
   const latest = reactExports.useRef({ value, onChange, physical, language });
   latest.current = { value, onChange, physical, language };
   const apply = reactExports.useCallback(
@@ -49993,7 +50003,7 @@ function ShortcutField$1({
   const reserved = isReservedShortcut(shown);
   const hasKeys2 = chordKeys(shown).length > 0;
   const start = () => {
-    if (active || button.current?.matches(":disabled")) return;
+    if (active || manualOpen || button.current?.matches(":disabled")) return;
     setError("");
     heldAfter.current = false;
     recorder.current = new ShortcutRecorder();
@@ -50009,6 +50019,37 @@ function ShortcutField$1({
     setError("");
     onChange("");
     button.current?.focus();
+  };
+  const cancelManual = () => {
+    setError("");
+    setManual(null);
+  };
+  const commitManual = () => {
+    if (manual === null) return;
+    const steps = manual.split(/[,，]/).map((step) => step.trim()).filter(Boolean);
+    const normalised = steps.map(normaliseChord);
+    if (normalised.some((chord) => chord === null)) {
+      setError(
+        t(
+          "快捷键格式不正确。用 + 连接同时按下的键，用逗号分隔先后顺序。",
+          "Shortcut not recognised. Join keys pressed together with + and separate steps with commas."
+        )
+      );
+      return;
+    }
+    const chords2 = normalised;
+    setError("");
+    setManual(null);
+    if (chords2.length === 0) {
+      if (latest.current.value !== "") latest.current.onChange("");
+      return;
+    }
+    if (chords2.length === 1) {
+      if (chords2[0] !== latest.current.value)
+        latest.current.onChange(chords2[0]);
+      return;
+    }
+    onSequenceChange?.(chords2);
   };
   const swallow = (event) => {
     if (!active) {
@@ -50055,16 +50096,46 @@ function ShortcutField$1({
         onKeyUp: swallow,
         onBlur: (event) => {
           const leaving = !field.current?.contains(event.relatedTarget);
-          if (active && leaving) apply(recorder.current.end());
-          if (leaving) heldAfter.current = false;
+          if (leaving) {
+            if (manualOpen) commitManual();
+            else if (active) apply(recorder.current.end());
+            heldAfter.current = false;
+          }
         },
         children: [
           variant === "full" ? (
             // biome-ignore lint/a11y/noStaticElementInteractions: the click starts the capture like the button inside, which is the keyboard's way in
             // biome-ignore lint/a11y/useKeyWithClickEvents: same
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "drawer-capture", onClick: startFromField, children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-keys", children: keys }),
-              hasKeys2 && !active && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-keys", children: manualOpen ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "input",
+                {
+                  ref: manualRef,
+                  type: "text",
+                  className: "drawer-sequence-input",
+                  value: manual,
+                  placeholder: t("例如 6, Enter", "e.g. 6, Enter"),
+                  "aria-label": t("输入顺序快捷键", "Enter sequential shortcut"),
+                  spellCheck: false,
+                  autoComplete: "off",
+                  onChange: (event) => {
+                    setManual(event.target.value);
+                    if (error2) setError("");
+                  },
+                  onKeyDown: (event) => {
+                    event.stopPropagation();
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitManual();
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      cancelManual();
+                    }
+                  },
+                  onKeyUp: (event) => event.stopPropagation()
+                }
+              ) : keys }),
+              hasKeys2 && !active && !manualOpen && /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "button",
                 {
                   type: "button",
@@ -50075,18 +50146,38 @@ function ShortcutField$1({
                   children: /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "close", size: 14 })
                 }
               ),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-actions", children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                "button",
-                {
-                  ref: button,
-                  type: "button",
-                  className: "btn drawer-capture-btn",
-                  children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-rec-dot", "aria-hidden": "true" }),
-                    captureLabel
-                  ]
-                }
-              ) })
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "drawer-capture-actions", children: [
+                allowSequence && !active && !manualOpen && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn-ghost drawer-sequence-btn",
+                    title: t(
+                      "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
+                      "Enter several shortcuts in order, separated by commas (e.g. 6, Enter)"
+                    ),
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      setError("");
+                      setManual(value);
+                    },
+                    children: t("多键", "Sequence")
+                  }
+                ),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                  "button",
+                  {
+                    ref: button,
+                    type: "button",
+                    className: "btn drawer-capture-btn",
+                    disabled: manualOpen,
+                    children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-rec-dot", "aria-hidden": "true" }),
+                      captureLabel
+                    ]
+                  }
+                )
+              ] })
             ] })
           ) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "drawer-step-row", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-step-label", "aria-hidden": "true", children: kindLabel ?? label }),
@@ -50177,7 +50268,7 @@ function KeysFields({
     onChange(stepsAction(next, value));
   };
   const addStep = (kind) => {
-    const before = steps ?? [{ keys: keys?.keys ?? "" }];
+    const before = steps ?? (Array.isArray(keys?.keys) ? keys.keys.map((entry) => ({ keys: entry })) : [{ keys: keys?.keys ?? "" }]);
     setSteps(
       [...before, newStep(kind)],
       kind === "keys" ? void 0 : { index: before.length }
@@ -50250,7 +50341,14 @@ function KeysFields({
           language,
           value: keys.keys,
           physical,
-          onChange: (next) => onChange({ ...keys, keys: next })
+          allowSequence: true,
+          onChange: (next) => onChange({ ...keys, keys: next }),
+          onSequenceChange: (chords2) => onChange(
+            stepsAction(
+              chords2.map((keys2) => ({ keys: keys2 })),
+              value
+            )
+          )
         }
       ),
       (gesture === "press" || gesture === "hold") && typeof keys.keys === "string" && keys.keys.trim() !== "" && /* @__PURE__ */ jsxRuntimeExports.jsx(
