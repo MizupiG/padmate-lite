@@ -553,12 +553,13 @@ it("has no 自动 button and no text entry next to the shortcut", () => {
   captureAPI();
   render(<Draft initial={{ press: { type: "keys", keys: "" } }} />);
   const field = screen.getByRole("group", { name: "快捷键" });
-  // Recording, which hears the mouse too, is all there is.
+  // Recording, which hears the mouse too, and the sequence recorder are all
+  // there is.
   expect(
     within(field)
       .getAllByRole("button")
       .map((b) => b.textContent),
-  ).toEqual(["录入快捷键"]);
+  ).toEqual(["多键", "录入快捷键"]);
   expect(screen.queryByRole("button", { name: "自动" })).toBeNull();
   expect(screen.queryByTestId("auto-shortcut")).toBeNull();
   expect(within(field).queryByRole("textbox")).toBeNull();

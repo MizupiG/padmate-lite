@@ -219,6 +219,8 @@ const dimmed: Record<string, string> = {
   "theme.css:button:disabled": "a control that is switched off",
   "workspace/workspace.css:.wheel-name-input:disabled":
     "a control that is switched off",
+  "workspace/workspace.css:.wheel-sequence-action:disabled":
+    "a control that is switched off",
   "workspace/workspace.css:.wheel-shortcut-input:disabled":
     "a control that is switched off",
 };

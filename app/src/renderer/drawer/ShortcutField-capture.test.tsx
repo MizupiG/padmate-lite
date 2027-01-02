@@ -502,30 +502,108 @@ describe("the mouse is a key inside the window", () => {
     ).toEqual(["Shift", "X1"]);
     expect(c.idle()).toBe(true);
   });
+});
 
-  it("turns a comma-separated quick sequence into ordered key steps", () => {
+describe("recording a sequence", () => {
+  const group = () => screen.getByRole("group", { name: "快捷键" });
+  const caps = () =>
+    [...group().querySelectorAll("kbd")].map((cap) => cap.textContent);
+
+  async function startSequence() {
+    const api = editorAPIFixture();
+    const capture = fakeCapture(api);
     render(<Draft initial={{ press: { type: "keys", keys: "F13" } }} />);
     fireEvent.click(screen.getByRole("button", { name: "多键" }));
-    const input = screen.getByRole("textbox", { name: "输入顺序快捷键" });
-    fireEvent.change(input, { target: { value: "6, Enter" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(api.captureStart).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    return { api, capture };
+  }
+
+  it("records Enter as a step and saves the whole sequence only on Finish", async () => {
+    const { api, capture } = await startSequence();
+    await capture.emit({ active: true, chord: "6" });
+    expect(caps()).toEqual(["6"]);
+    expect(api.captureStop).not.toHaveBeenCalled();
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
+
+    await capture.emit({ active: true, chord: "Enter" });
+    expect(caps()).toEqual(["6", "Enter"]);
+    // Enter did not press the focused Finish button or commit anything.
+    expect(api.captureStop).not.toHaveBeenCalled();
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
+    expect(screen.getByRole("button", { name: "完成" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "完成" }));
     expect(press()).toEqual({
       type: "keys",
       keys: ["6", "Enter"],
       mode: "tap",
     });
+    expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "录入中…" })).toBeNull();
+    await waitFor(() =>
+      expect(api.captureStop).toHaveBeenCalledExactlyOnceWith(1),
+    );
   });
 
-  it("keeps the field open and explains a bad manual shortcut", () => {
-    render(<Draft />);
-    fireEvent.click(screen.getByRole("button", { name: "多键" }));
-    const input = screen.getByRole("textbox", { name: "输入顺序快捷键" });
-    fireEvent.change(input, { target: { value: "6, NotAKey" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(
-      screen.getByRole("textbox", { name: "输入顺序快捷键" }),
-    ).toBeTruthy();
-    expect(screen.getByText(/快捷键格式不正确/)).toBeTruthy();
+  it("undoes and clears recorded steps without ending the capture", async () => {
+    const { api, capture } = await startSequence();
+    await capture.emit({ active: true, chord: "6" });
+    await capture.emit({ active: true, chord: "Space" });
+    expect(caps()).toEqual(["6", "Space"]);
+    fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+    expect(caps()).toEqual(["6"]);
+    expect(api.captureStop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    expect(caps()).toEqual([]);
+    expect(api.captureStop).not.toHaveBeenCalled();
+    await capture.emit({ active: true, chord: "F14" });
+    expect(caps()).toEqual(["F14"]);
     expect(press()).toEqual({ type: "keys", keys: "F13" });
+  });
+
+  it("does not record the clicks on its own controls as mouse steps", async () => {
+    const { capture } = await startSequence();
+    await capture.emit({ active: true, chord: "6" });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "撤销" }));
+    expect(caps()).toEqual(["6"]);
+    fireEvent.mouseDown(screen.getByRole("button", { name: "完成" }));
+    fireEvent.click(screen.getByRole("button", { name: "完成" }));
+    expect(press()).toEqual({ type: "keys", keys: "6" });
+  });
+
+  it("discards the draft on Cancel and leaves the old shortcut alone", async () => {
+    const { api, capture } = await startSequence();
+    await capture.emit({ active: true, chord: "6" });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
+    expect(screen.getByRole("button", { name: "录入快捷键" })).toBeTruthy();
+    await waitFor(() =>
+      expect(api.captureStop).toHaveBeenCalledExactlyOnceWith(1),
+    );
+  });
+
+  it("discards the draft when the helper reports that Esc was held", async () => {
+    const { api, capture } = await startSequence();
+    await capture.emit({ active: true, chord: "6" });
+    await capture.emit({ active: true, chord: "Esc" });
+    expect(caps()).toEqual(["6", "Esc"]);
+    await capture.emit({ active: false, reason: "escapeHeld" });
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
+    expect(screen.queryByRole("button", { name: "完成" })).toBeNull();
+    await waitFor(() =>
+      expect(api.captureStop).toHaveBeenCalledExactlyOnceWith(1),
+    );
+  });
+});
+
+describe("holding Esc to cancel", () => {
+  it("does not turn a held Esc into a shortcut", async () => {
+    const { capture, idle } = await started();
+    await capture.emit({ active: true, chord: "Esc" });
+    expect(screen.getByRole("button", { name: "录入中…" })).toBeTruthy();
+    await capture.emit({ active: false, reason: "escapeHeld" });
+    expect(press()).toEqual({ type: "keys", keys: "F13" });
+    expect(idle()).toBe(true);
   });
 });

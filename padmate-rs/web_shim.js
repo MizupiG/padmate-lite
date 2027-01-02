@@ -69,7 +69,11 @@
           p.resolve(msg.result === undefined ? null : msg.result);
         } else {
           const info = msg.error || {};
-          const err = new Error(typeof info.message === "string" ? info.message : "padmate 请求失败");
+          const err = new Error(
+            typeof info.message === "string"
+              ? info.message
+              : "padmate 请求失败",
+          );
           if (typeof info.code === "number") err.code = info.code;
           if (info.data !== undefined) err.data = info.data;
           p.reject(err);
@@ -206,7 +210,12 @@
       return MOD_CATS[event.code];
     }
     const key = typeof event.key === "string" ? event.key : "";
-    const right = event.location === 2 || event.keyCode === 161 || event.keyCode === 163 || event.keyCode === 165 || event.keyCode === 92;
+    const right =
+      event.location === 2 ||
+      event.keyCode === 161 ||
+      event.keyCode === 163 ||
+      event.keyCode === 165 ||
+      event.keyCode === 92;
     if (key === "Control" || key === "Ctrl" || event.keyCode === 17) {
       return ["Ctrl", right ? "RCtrl" : "LCtrl"];
     }
@@ -216,7 +225,13 @@
     if (key === "Alt" || event.keyCode === 18) {
       return ["Alt", right ? "RAlt" : "LAlt"];
     }
-    if (key === "Meta" || key === "OS" || key === "Win" || event.keyCode === 91 || event.keyCode === 92) {
+    if (
+      key === "Meta" ||
+      key === "OS" ||
+      key === "Win" ||
+      event.keyCode === 91 ||
+      event.keyCode === 92
+    ) {
       return ["Win", right ? "RWin" : "LWin"];
     }
     return null;
@@ -250,6 +265,13 @@
   let captureRecorded = false;
   let keyboardGuard = false;
   let lastPointerDown = -Infinity;
+  let escHoldTimer = null;
+
+  function clearEscHold() {
+    if (escHoldTimer === null) return;
+    clearTimeout(escHoldTimer);
+    escHoldTimer = null;
+  }
 
   function currentMods() {
     return MOD_ORDER.map((cat) => heldMods.get(cat)).filter(Boolean);
@@ -285,6 +307,29 @@
       // undo shortcut and the focused control's Space/Enter activation see it.
       e.preventDefault();
       e.stopImmediatePropagation();
+      // Esc is a capturable key, but holding it alone for a second cancels
+      // the recording instead of saving it. The page cannot time this hold
+      // itself: this listener is the only part that sees the key-down.
+      if (e.key === "Escape" && !e.repeat && !e.isComposing) {
+        const alone = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+        if (alone && currentMods().length === 0) {
+          clearEscHold();
+          const session = activeSession;
+          escHoldTimer = setTimeout(() => {
+            escHoldTimer = null;
+            if (activeSession !== session) return;
+            activeSession = null;
+            heldMods.clear();
+            captureRecorded = false;
+            keyboardGuard = false;
+            emit("capture", { session, active: false, reason: "escapeHeld" });
+          }, 1000);
+        } else {
+          clearEscHold();
+        }
+      } else if (!e.repeat) {
+        clearEscHold();
+      }
       const cat = modifierCategory(e);
       if (cat) {
         if (e.repeat) return;
@@ -312,6 +357,7 @@
       // this event still reaches their window listeners. Its browser default
       // (Space/Enter pressing the focused button) is prevented.
       e.preventDefault();
+      if (e.key === "Escape") clearEscHold();
       const cat = modifierCategory(e);
       if (cat) heldMods.delete(cat[0]);
     },
@@ -332,6 +378,7 @@
       heldMods.clear();
       emit("capture", { session, active: false, reason: "windowLostFocus" });
     }
+    clearEscHold();
     keyboardGuard = false;
   });
 
@@ -340,6 +387,7 @@
     const run = () => {
       if (activeSession !== null) return activeSession;
       activeSession = nextCaptureId++;
+      clearEscHold();
       heldMods.clear();
       captureRecorded = false;
       keyboardGuard = false;
@@ -349,8 +397,12 @@
     return captureChain;
   }
   function captureStop(id) {
-    if (activeSession !== null && (id === undefined || id === null || id === activeSession)) {
+    if (
+      activeSession !== null &&
+      (id === undefined || id === null || id === activeSession)
+    ) {
       activeSession = null;
+      clearEscHold();
       heldMods.clear();
       // If a click is what ended the capture (the field blurred), that click
       // is already the user's way out: do not keep the keyboard locked after
@@ -360,6 +412,7 @@
       }
       captureRecorded = false;
     }
+    if (activeSession === null) clearEscHold();
     return Promise.resolve(null);
   }
 
@@ -405,7 +458,8 @@
     putConfig: (text, revision) => call("putConfig", [text, revision]),
     listProfiles: () => call("listProfiles", []),
     getProfile: (id) => call("getProfile", [id]),
-    putProfile: (id, text, revision) => call("putProfile", [id, text, revision]),
+    putProfile: (id, text, revision) =>
+      call("putProfile", [id, text, revision]),
     deleteProfile: (id, revision) => call("deleteProfile", [id, revision]),
     activateProfile: (id) => call("activateProfile", [id]),
     copyProfile: (from, to) => call("copyProfile", [from, to]),
@@ -458,7 +512,8 @@
     setPad: () => Promise.resolve(PADS_EMPTY),
     migratePads: () => Promise.resolve(PADS_EMPTY),
     getDevices: () => Promise.resolve([]),
-    identifyDevice: () => Promise.resolve({ rumble: false, led: false, player: false }),
+    identifyDevice: () =>
+      Promise.resolve({ rumble: false, led: false, player: false }),
     rawWatchStart: () => Promise.resolve({ device: -1, watching: false }),
     rawWatchStop: () => Promise.resolve(null),
     setMapping: () => Promise.resolve([]),
@@ -483,10 +538,12 @@
     skipUpdate: () => call("dismissUpdate", ["skip"]),
     dismissUpdate: (choice) => call("dismissUpdate", [choice]),
     setAutoUpdate: (enabled) => call("setAutoUpdate", [enabled]),
-    openManualDownload: () => call("openManualDownload", []).then(() => undefined),
+    openManualDownload: () =>
+      call("openManualDownload", []).then(() => undefined),
     onUpdateState: (cb) => subscribe("update", cb),
     getLatency: nullAsync,
-    setSendToPadmate: () => Promise.resolve({ sendToOwnWindow: false, localDryRun: false }),
+    setSendToPadmate: () =>
+      Promise.resolve({ sendToOwnWindow: false, localDryRun: false }),
   };
 
   window.padmate = new Proxy(emptyShim, {

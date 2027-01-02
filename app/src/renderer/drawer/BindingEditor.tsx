@@ -52,11 +52,7 @@ import {
   stepKind,
   stepsAction,
 } from "../editor/sequence-model";
-import {
-  effectiveKeysMode,
-  type MouseKey,
-  normaliseChord,
-} from "../editor/shortcut-keys";
+import { effectiveKeysMode, type MouseKey } from "../editor/shortcut-keys";
 import { sortMacrosByName } from "../state/library-model";
 import { MacroContext, missingMacros } from "../state/macro-context";
 import type { Language } from "../state/store";
@@ -307,6 +303,7 @@ export function captureEndNote(
     case "blur":
     case "stopped":
     case "replaced":
+    case "escapeHeld":
       return "";
     case "timeout":
       return limit;
@@ -376,7 +373,7 @@ function ShortcutField({
   allowSequence = false,
   onSequenceChange,
 }: {
-  value: string;
+  value: string | string[];
   onChange: (value: string) => void;
   language?: Language;
   label: string;
@@ -392,7 +389,7 @@ function ShortcutField({
   kindLabel?: string;
   /** Whether "多键" may turn this single shortcut into a quick sequence. */
   allowSequence?: boolean;
-  /** Called with the steps when a manual sequence has more than one chord. */
+  /** Called with the steps when a recorded sequence has more than one chord. */
   onSequenceChange?: (chords: string[]) => void;
 }) {
   const t = (zh: string, en: string) => editorText(language, zh, en);
@@ -400,10 +397,11 @@ function ShortcutField({
   const [error, setError] = useState("");
   // The chord the running capture would commit, shown in the field.
   const [captured, setCaptured] = useState<string | null>(null);
-  // A sequence being typed by hand: "6, Enter". null while not editing.
-  const [manual, setManual] = useState<string | null>(null);
-  const manualOpen = manual !== null;
-  const manualRef = useRef<HTMLInputElement>(null);
+  // Chords recorded so far while the field is recording a sequence. null
+  // outside sequence recording: a normal click records one chord as before.
+  const [sequenceDraft, setSequenceDraft] = useState<string[] | null>(null);
+  const sequenceRef = useRef<string[] | null>(null);
+  const finishButton = useRef<HTMLButtonElement>(null);
   // The rules of the running capture, and whether it has ended: what comes
   // before the field has drawn the end (a burst of the wheel) is no more keys.
   const recorder = useRef(new ShortcutRecorder());
@@ -411,18 +409,22 @@ function ShortcutField({
   // The running hold of Esc, and whether one that ended the capture is still down.
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const heldAfter = useRef(false);
+  const stored =
+    typeof value === "string"
+      ? value
+          .split(/[,，]/)
+          .map((chord) => chord.trim())
+          .filter(Boolean)
+      : value.filter(Boolean);
   const clearHold = useCallback(() => {
     if (hold.current === undefined) return;
     clearTimeout(hold.current);
     hold.current = undefined;
   }, []);
-  useEffect(() => {
-    if (!manualOpen) return;
-    manualRef.current?.focus();
-    manualRef.current?.select();
-  }, [manualOpen]);
   const latest = useRef({ value, onChange, physical, language });
+  const latestSequenceChange = useRef(onSequenceChange);
   latest.current = { value, onChange, physical, language };
+  latestSequenceChange.current = onSequenceChange;
   // What the recorder says to do: show the chord so far, or end the capture
   // with what it recorded (null: nothing, as after a hold of Esc).
   const apply = useCallback(
@@ -430,6 +432,27 @@ function ShortcutField({
       if (ended.current) return;
       if (!step.done) {
         setCaptured(step.shown);
+        return;
+      }
+      const draft = sequenceRef.current;
+      if (draft !== null) {
+        clearHold();
+        setCaptured(null);
+        if (step.chord === null) {
+          // Holding Esc, or the window losing focus, leaves the sequence
+          // without saving the partial list.
+          sequenceRef.current = null;
+          setSequenceDraft(null);
+          ended.current = true;
+          setActive(false);
+          return;
+        }
+        const next = [...draft, step.chord];
+        sequenceRef.current = next;
+        setSequenceDraft(next);
+        // Hear the next chord from a clean recorder: the keys of this one are
+        // still coming up and must not become part of the following chord.
+        recorder.current = new ShortcutRecorder();
         return;
       }
       ended.current = true;
@@ -486,8 +509,14 @@ function ShortcutField({
           ),
         );
         // The capture ended by itself (the window lost focus, …): what is
-        // held is kept.
-        apply(recorder.current.end());
+        // held is kept. A sequence keeps only what the user confirms with its
+        // Finish button; losing focus drops the unfinished list. Holding Esc
+        // cancels the whole recording, in a sequence and a single field alike.
+        apply(
+          sequenceRef.current !== null || event.reason === "escapeHeld"
+            ? recorder.current.cancel()
+            : recorder.current.end(),
+        );
         setActive(false);
       }
     };
@@ -523,6 +552,13 @@ function ShortcutField({
     const press = (event: MouseEvent) => {
       // The second press of the double click that started the capture.
       if (ended.current || event.detail > 1) return;
+      // The sequence's own Finish/Undo/Clear/Cancel buttons are clicked,
+      // not recorded as mouse shortcuts.
+      if (
+        sequenceRef.current !== null &&
+        (event.target as Element | null)?.closest("[data-sequence-control]")
+      )
+        return;
       const key = mouseButtonKeys[event.button];
       if (!key) return;
       event.preventDefault();
@@ -531,6 +567,11 @@ function ShortcutField({
       apply(recorder.current.mouse(key, heldModifiers(event)));
     };
     const turn = (event: WheelEvent) => {
+      if (
+        sequenceRef.current !== null &&
+        (event.target as Element | null)?.closest("[data-sequence-control]")
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       const key = wheelKey(event);
@@ -557,17 +598,30 @@ function ShortcutField({
   // update dialog: capture-hold.ts).
   useEffect(() => (active ? holdCapture() : undefined), [active]);
   useEffect(() => clearHold, [clearHold]);
+  // The Finish button is the field's focus while a sequence records, so the
+  // field keeps hearing the window's Esc and modifier releases through it.
+  useEffect(() => {
+    if (active && sequenceRef.current !== null) finishButton.current?.focus();
+  }, [active]);
+  const sequenceActive = sequenceDraft !== null;
   const shown = captured ?? value;
-  const reserved = isReservedShortcut(shown);
-  const hasKeys = chordKeys(shown).length > 0;
+  const displayed = sequenceActive ? sequenceDraft : shown;
+  const reserved = (Array.isArray(displayed) ? displayed : [displayed]).some(
+    isReservedShortcut,
+  );
+  const hasKeys = (Array.isArray(displayed) ? displayed : [displayed]).some(
+    (chord) => chordKeys(chord).length > 0,
+  );
   const start = () => {
     // Inside a disabled fieldset the button is off, but a click on the field
     // around it still arrives: nothing could be recorded.
-    if (active || manualOpen || button.current?.matches(":disabled")) return;
+    if (active || button.current?.matches(":disabled")) return;
     setError("");
     heldAfter.current = false;
     recorder.current = new ShortcutRecorder();
     ended.current = false;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
     setActive(true);
     // Keys pressed during the capture reach the field here (see swallow).
     button.current?.focus();
@@ -582,39 +636,63 @@ function ShortcutField({
     onChange("");
     button.current?.focus();
   };
-  const cancelManual = () => {
+  const finishSequence = () => {
+    const draft = sequenceRef.current;
+    if (draft === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
     setError("");
-    setManual(null);
+    const current = latest.current.value;
+    if (draft.length === 0) {
+      if (current !== "") latest.current.onChange("");
+      return;
+    }
+    if (draft.length === 1) {
+      if (draft[0] !== current) latest.current.onChange(draft[0]);
+      return;
+    }
+    latestSequenceChange.current?.(draft);
   };
-  const commitManual = () => {
-    if (manual === null) return;
-    const steps = manual
-      .split(/[,，]/)
-      .map((step) => step.trim())
-      .filter(Boolean);
-    const normalised = steps.map(normaliseChord);
-    if (normalised.some((chord) => chord === null)) {
-      setError(
-        t(
-          "快捷键格式不正确。用 + 连接同时按下的键，用逗号分隔先后顺序。",
-          "Shortcut not recognised. Join keys pressed together with + and separate steps with commas.",
-        ),
-      );
-      return;
-    }
-    const chords = normalised as string[];
+  const cancelSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
     setError("");
-    setManual(null);
-    if (chords.length === 0) {
-      if (latest.current.value !== "") latest.current.onChange("");
-      return;
-    }
-    if (chords.length === 1) {
-      if (chords[0] !== latest.current.value)
-        latest.current.onChange(chords[0]);
-      return;
-    }
-    onSequenceChange?.(chords);
+  };
+  const undoSequenceStep = () => {
+    const draft = sequenceRef.current;
+    if (!draft || draft.length === 0) return;
+    const next = draft.slice(0, -1);
+    sequenceRef.current = next;
+    setSequenceDraft(next);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const clearSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = [];
+    setSequenceDraft([]);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const startSequence = () => {
+    if (active || button.current?.matches(":disabled")) return;
+    setError("");
+    heldAfter.current = false;
+    recorder.current = new ShortcutRecorder();
+    ended.current = false;
+    sequenceRef.current = [...stored];
+    setSequenceDraft([...stored]);
+    setCaptured(null);
+    setActive(true);
   };
   // While capturing, the keys belong to the capture: they neither press the
   // focused button (Space, Enter) nor reach the page's own shortcuts.
@@ -660,8 +738,30 @@ function ShortcutField({
     : variant === "full"
       ? t("录入快捷键", "Capture shortcut")
       : t(`录入${label}`, `Capture ${label.toLowerCase()}`);
+  const draftShown =
+    sequenceActive && sequenceDraft !== null
+      ? [...sequenceDraft, ...(captured ? [captured] : [])]
+      : null;
   const keys =
-    active && !hasKeys ? (
+    draftShown !== null ? (
+      <span className="drawer-capture-sequence">
+        {draftShown.length > 0 && (
+          <Keycaps
+            keys={draftShown}
+            large={variant === "full"}
+            language={language}
+          />
+        )}
+        <span className="drawer-capture-wait">
+          {draftShown.length > 0
+            ? t(
+                "继续按键，Enter 也会记录为一步…",
+                "Keep pressing keys; Enter is recorded as a step too…",
+              )
+            : t("请依次按下快捷键…", "Press the shortcuts in order…")}
+        </span>
+      </span>
+    ) : active && !hasKeys ? (
       <span className="drawer-capture-wait">
         {t("请按下快捷键…", "Press a shortcut…")}
       </span>
@@ -684,13 +784,13 @@ function ShortcutField({
       data-active={active}
       data-step={stepIndex}
       data-kind={variant === "step" ? "keys" : undefined}
-      data-keys={shown}
+      data-keys={Array.isArray(shown) ? shown.join(", ") : shown}
       onKeyDown={swallow}
       onKeyUp={swallow}
       onBlur={(event) => {
         const leaving = !field.current?.contains(event.relatedTarget as Node);
         if (leaving) {
-          if (manualOpen) commitManual();
+          if (active && sequenceRef.current !== null) cancelSequence();
           else if (active) apply(recorder.current.end());
           heldAfter.current = false;
         }
@@ -700,38 +800,8 @@ function ShortcutField({
         // biome-ignore lint/a11y/noStaticElementInteractions: the click starts the capture like the button inside, which is the keyboard's way in
         // biome-ignore lint/a11y/useKeyWithClickEvents: same
         <div className="drawer-capture" onClick={startFromField}>
-          <span className="drawer-capture-keys">
-            {manualOpen ? (
-              <input
-                ref={manualRef}
-                type="text"
-                className="drawer-sequence-input"
-                value={manual}
-                placeholder={t("例如 6, Enter", "e.g. 6, Enter")}
-                aria-label={t("输入顺序快捷键", "Enter sequential shortcut")}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(event) => {
-                  setManual(event.target.value);
-                  if (error) setError("");
-                }}
-                onKeyDown={(event) => {
-                  event.stopPropagation();
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitManual();
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    cancelManual();
-                  }
-                }}
-                onKeyUp={(event) => event.stopPropagation()}
-              />
-            ) : (
-              keys
-            )}
-          </span>
-          {hasKeys && !active && !manualOpen && (
+          <span className="drawer-capture-keys">{keys}</span>
+          {hasKeys && !active && (
             <button
               type="button"
               className="icon-btn bare drawer-capture-clear"
@@ -743,32 +813,86 @@ function ShortcutField({
             </button>
           )}
           <span className="drawer-capture-actions">
-            {allowSequence && !active && !manualOpen && (
-              <button
-                type="button"
-                className="btn-ghost drawer-sequence-btn"
-                title={t(
-                  "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
-                  "Enter several shortcuts in order, separated by commas (e.g. 6, Enter)",
+            {sequenceActive ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-ghost drawer-sequence-btn"
+                  data-sequence-control
+                  disabled={!sequenceDraft || sequenceDraft.length === 0}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    undoSequenceStep();
+                    finishButton.current?.focus();
+                  }}
+                >
+                  {t("撤销", "Undo")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost drawer-sequence-btn"
+                  data-sequence-control
+                  disabled={!sequenceDraft || sequenceDraft.length === 0}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    clearSequence();
+                    finishButton.current?.focus();
+                  }}
+                >
+                  {t("清空", "Clear")}
+                </button>
+                <button
+                  ref={finishButton}
+                  type="button"
+                  className="btn drawer-capture-btn"
+                  data-sequence-control
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    finishSequence();
+                  }}
+                >
+                  {t("完成", "Finish")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost drawer-sequence-btn"
+                  data-sequence-control
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    cancelSequence();
+                  }}
+                >
+                  {t("取消", "Cancel")}
+                </button>
+              </>
+            ) : (
+              <>
+                {allowSequence && !active && (
+                  <button
+                    type="button"
+                    className="btn-ghost drawer-sequence-btn"
+                    title={t(
+                      "按顺序录制多个快捷键；按 Enter 也会记录为一步",
+                      "Record several shortcuts in order; Enter is recorded as a step too",
+                    )}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      startSequence();
+                    }}
+                  >
+                    {t("多键", "Sequence")}
+                  </button>
                 )}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setError("");
-                  setManual(value);
-                }}
-              >
-                {t("多键", "Sequence")}
-              </button>
+                <button
+                  ref={button}
+                  type="button"
+                  className="btn drawer-capture-btn"
+                >
+                  <span className="drawer-rec-dot" aria-hidden="true" />
+                  {captureLabel}
+                </button>
+              </>
             )}
-            <button
-              ref={button}
-              type="button"
-              className="btn drawer-capture-btn"
-              disabled={manualOpen}
-            >
-              <span className="drawer-rec-dot" aria-hidden="true" />
-              {captureLabel}
-            </button>
           </span>
         </div>
       ) : (
@@ -821,8 +945,12 @@ function ShortcutField({
           <Icon name="info" size={14} stroke={2} />
           <span>
             {t(
-              "请按下快捷键，也可以点一下鼠标或滚一格滚轮。按住 Esc 1 秒取消。",
-              "Press a shortcut, click the mouse or turn the wheel. Hold Esc for 1 second to cancel.",
+              sequenceActive
+                ? "依次按下快捷键，Enter 也会记录为一步。点“完成”保存，按住 Esc 1 秒取消。"
+                : "请按下快捷键，也可以点一下鼠标或滚一格滚轮。按住 Esc 1 秒取消。",
+              sequenceActive
+                ? "Press the shortcuts in order; Enter is recorded as a step too. Click Finish to save, or hold Esc for 1 second to cancel."
+                : "Press a shortcut, click the mouse or turn the wheel. Hold Esc for 1 second to cancel.",
             )}
           </span>
         </p>

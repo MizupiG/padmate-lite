@@ -25,8 +25,8 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.27-setup.exe`。
-   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.27-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.27-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
+1. 打开 [Releases](https://github.com/MizupiG/padmate-lite/releases/latest)，下载 `padmate-lite-0.2.28-setup.exe`。
+   **无法访问 GitHub？** 可以试试第三方加速镜像：[线路 1](https://gh-proxy.com/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.28-setup.exe) · [线路 2](https://gh-proxy.org/https://github.com/MizupiG/padmate-lite/releases/latest/download/padmate-lite-0.2.28-setup.exe)。它们只是转发官方 Release 文件，可能失效或限速，不要在镜像页输入账号信息；下载后请核对 Release 附件中的 `SHA256SUMS.txt` 里记录的 SHA-256。
 2. 双击运行。安装包目前没有代码签名，如果 Windows SmartScreen 阻止运行，请点“更多信息”→“仍要运行”。
 3. 安装向导里可以修改安装位置。默认装到 `%LOCALAPPDATA%\Programs\padmate lite`，只安装给当前用户，不需要管理员权限；也可以选择其他文件夹（包括 `D:\` 这样的已有目录或根目录）。只会拒绝已有同名项目（本程序文件、`ui`、`docs` 等）的文件夹，避免覆盖已有内容。
 4. 需要系统已有 **WebView2 Runtime**（Windows 11 通常自带）。
@@ -49,7 +49,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
 左侧栏切换 **映射 / 配置 / 脚本 / 设置**。映射页是 2D 手柄图片 + 标签/引线，点击标签可编辑绑定。
 
 - **按键映射**：键盘组合键、鼠标事件、`press` / `tap` / `hold`、层、`block`、`functionSet`；摇杆支持 standard / eightWay / fourWay / fourWayDiagonal / knob 五种模式，带死区、饱和、斜向、滞回。开启“按软件自动切换配置”时按“用于”规则选择配置，未匹配时使用默认配置（全局映射关闭则自动暂停）；不读取窗口标题。旧配置里的 `mouse` 摇杆模式会自动按 `fourWay` 处理。
-- **快捷键录入**：普通映射的快捷键输入框点击后可直接按组合键（如 `Ctrl+Z`）录制，右侧“多键”按钮则可手动输入按顺序按下的多个快捷键，用逗号分隔先后顺序（例如 `6, Enter` 表示先按 `6` 再按 `Enter`）；按 Enter 确认、Esc 取消。多于一个键时保存为 tap 模式的“按顺序发送”步骤，可继续编辑、增删。
+- **快捷键录入**：普通映射的快捷键输入框点击后可直接按组合键（如 `Ctrl+Z`）录制，右侧“多键”按钮进入顺序录制：依次按下要连续触发的快捷键，每按一个就追加一步（`Enter` 也会作为一步记录，例如先按 `6` 再按 `Enter` 得到 `6 → Enter`）；可用“撤销/清空”修改，点“完成”保存、点“取消”放弃，录制中按住 `Esc` 1 秒取消。多于一个键时保存为 tap 模式的“按顺序发送”步骤，可继续编辑、增删。
 - **全局映射开关（默认关闭）**：映射页右上角、“运行中/已暂停”和暂停按钮旁边有一个“全局映射”开关，保存在 `config.json` 的 `mappingEnabled`。它只在“按软件自动切换配置”开启时起作用：关闭时，没有匹配到“用于”规则的软件会显示默认配置并自动暂停映射（状态显示“已暂停”，不输出按键）；打开后，未匹配的软件也用默认配置继续映射，不再自动暂停。匹配到规则的软件始终使用对应配置。手动“暂停映射”按钮和系统焦点保护仍然生效；关闭“按软件自动切换配置”后所有软件使用当前选中的配置。新安装或旧配置没有 `mappingEnabled` 时一律从关闭开始。
 - **只提示更新**：打开主界面时在后台查询 GitHub 的最新 Release；有新版本时弹出提示，可以选“以后再说”或“查看发布页”（在浏览器里打开发布页，由你手动下载安装）。设置 → 关于 里也有“检查更新”。自动检查失败不会打扰，手动检查失败会提示；**不会自动下载、安装或重启**，装新版本仍需手动运行 setup。检查使用系统 WinHTTP 设置，若网络需要代理自动认证，可能检查失败。
 - **呼出轮盘快捷键**：映射页的“呼出轮盘”标签，左右摇杆各一张卡片。
@@ -60,7 +60,7 @@ padmate lite 是一个**非官方的社区衍生版本**，基于 padmate 1.2.0 
     - **不呼出**：这只摇杆始终走普通映射，不会被功能键或直接推呼出轮盘（已填写的轮盘快捷键会保留，方便以后切回）。
     - 只要至少一侧设为“功能键呼出”，功能键只打开那些功能键侧的轮盘；其余情况功能键走普通映射。例外：直接推轮盘已经打开时，功能键优先用于取消它（见上），这次按下不打开功能键侧轮盘。早期版本里每只摇杆单独设置的长按呼出键已停用。
   - **轮盘材质** 可在“浅色磨砂”和“烟熏磨砂”之间切换，保存在 `radial.json` 的 `material`（`light` / `dark`，默认 `light`）；两种材质都去掉了外圈阴影。
-  - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。方向编辑区是一个可点击的圆盘：点击上/下/左/右（或斜向）扇区即可切换要编辑的方向；下方的“显示名称”可改名，“快捷键”输入框点击后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`，留空则不触发；要按顺序连续触发多个键，可点输入框右侧的“多键”按钮手动输入，用逗号分隔按键（例如 `6, Enter` 表示先按 `6` 再按 `Enter`），按 Enter 确认、Esc 取消。点“+ 添加斜向快捷键”后圆盘会补上四个斜向扇区。
+  - 每个摇杆默认四个方向，设置斜向后扩展为八个方向（最多八个）。方向编辑区是一个可点击的圆盘：点击上/下/左/右（或斜向）扇区即可切换要编辑的方向；下方的“显示名称”可改名，“快捷键”输入框点击后直接按组合键录制，例如 `Ctrl+Z`、`Space`、`F13`，留空则不触发；要按顺序连续触发多个键，可点输入框右侧的“多键”按钮进入顺序录制：依次按下要连续触发的快捷键（例如先按 `6` 再按 `Enter`，`Enter` 也作为一步记录），可用“撤销/清空”修改，点“完成”保存，录制中按住 `Esc` 1 秒取消。点“+ 添加斜向快捷键”后圆盘会补上四个斜向扇区。
   - 推动一侧的摇杆选择方向，**摇杆回到中间时触发并关闭**（直接推呼出要先把摇杆推到“触发快捷键幅度”才算选中并锁定方向；锁定后松手回中必触发，没到就松手会取消；直接推轮盘打开时按功能键可直接取消且不触发）。只按住功能键不会触发。轮盘打开时该侧摇杆临时按方向处理（旋钮模式暂停，关闭后恢复）。
   - **左右摇杆各管各的**：例如只让左侧“直接推呼出”、右侧“不呼出”，则左侧直接推呼出轮盘，右侧始终走普通映射；若两边都设为“功能键呼出”，按住功能键会同时显示两个轮盘，它们各自选择、各自回中触发。若一侧直接推呼出的轮盘已经打开，另一侧的功能键轮盘不会在这次按下时打开，直到功能键松开再按。
   - 每个摇杆的 8 个方向在专属轮盘层 `__wheel_ls` / `__wheel_rs` 中写入 `block`，未设置的方向不会透传到平时绑定。
@@ -114,7 +114,7 @@ $env:PADMATE_NODE = "C:\Program Files\nodejs\node.exe"
 1. `cargo build --release --locked --bin padmate-web`；
 2. 用 `padmate-rs/tools/icon-embed.cjs` 写入图标和版本信息；
 3. 把 exe、`ui/`、`WebView2Loader.dll`（来自 `tools/`）、`README.md`、`LICENSE`、图标和文档复制到 `dist/`；
-4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.27-setup.exe`。
+4. 调用 `tools/nsis-portable/.../makensis.exe` 生成 `dist/padmate-lite-0.2.28-setup.exe`。
 
 说明：
 

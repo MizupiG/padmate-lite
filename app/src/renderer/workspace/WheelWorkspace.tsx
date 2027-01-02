@@ -12,7 +12,6 @@ import type { Profile } from "../../shared/generated/schema";
 import { type CaptureStep, ShortcutRecorder } from "../drawer/capture-recorder";
 import type { EditorStore } from "../editor/editor-store";
 import { functionKeyName } from "../editor/key-view";
-import { normaliseChord } from "../editor/shortcut-keys";
 import {
   detachWheelTrigger,
   setWheelLabel,
@@ -351,7 +350,7 @@ function RadialPositionSettings({
   );
 }
 
-function ShortcutField({
+export function WheelShortcutField({
   id,
   value,
   disabled,
@@ -366,9 +365,9 @@ function ShortcutField({
 }) {
   const [active, setActive] = useState(false);
   const [captured, setCaptured] = useState<string | null>(null);
-  const [manual, setManual] = useState<string | null>(null);
-  const [manualInvalid, setManualInvalid] = useState(false);
-  const manualInput = useRef<HTMLInputElement>(null);
+  const [sequenceDraft, setSequenceDraft] = useState<string[] | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sequenceRef = useRef<string[] | null>(null);
   const recorder = useRef(new ShortcutRecorder());
   const ended = useRef(true);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -379,14 +378,28 @@ function ShortcutField({
     clearTimeout(hold.current);
     hold.current = undefined;
   }, []);
-  useEffect(() => {
-    if (manual !== null) manualInput.current?.focus();
-  }, [manual]);
   const apply = useCallback(
     (step: CaptureStep) => {
       if (ended.current) return;
       if (!step.done) {
         setCaptured(step.shown);
+        return;
+      }
+      const draft = sequenceRef.current;
+      if (draft !== null) {
+        clearHold();
+        setCaptured(null);
+        if (step.chord === null) {
+          sequenceRef.current = null;
+          setSequenceDraft(null);
+          ended.current = true;
+          setActive(false);
+          return;
+        }
+        const next = [...draft, step.chord];
+        sequenceRef.current = next;
+        setSequenceDraft(next);
+        recorder.current = new ShortcutRecorder();
         return;
       }
       ended.current = true;
@@ -420,7 +433,11 @@ function ShortcutField({
         );
       }
       if (!event.active) {
-        apply(recorder.current.end());
+        apply(
+          sequenceRef.current !== null || event.reason === "escapeHeld"
+            ? recorder.current.cancel()
+            : recorder.current.end(),
+        );
         setActive(false);
       }
     };
@@ -466,10 +483,15 @@ function ShortcutField({
     return () => window.removeEventListener("keyup", up, true);
   }, [active, apply, clearHold]);
   useEffect(() => clearHold, [clearHold]);
+  useEffect(() => {
+    if (active && sequenceRef.current !== null) inputRef.current?.focus();
+  }, [active]);
   const start = () => {
-    if (active || disabled || manual !== null) return;
+    if (active || disabled) return;
     recorder.current = new ShortcutRecorder();
     ended.current = false;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
     setCaptured(null);
     setActive(true);
   };
@@ -483,81 +505,104 @@ function ShortcutField({
     apply(recorder.current.end());
     setActive(false);
   };
-  const commitManual = () => {
-    if (manual === null) return;
-    const steps = manual
-      .split(/[,，]/)
-      .map((step) => step.trim())
-      .filter(Boolean);
-    const normalised = steps.map(normaliseChord);
-    if (normalised.some((chord) => chord === null)) {
-      setManualInvalid(true);
-      return;
-    }
-    setManual(null);
-    setManualInvalid(false);
-    const next = (normalised as string[]).join(", ");
+  const finishSequence = () => {
+    const draft = sequenceRef.current;
+    if (draft === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
+    const next = draft.join(", ");
     if (next !== value) onCommit(next);
   };
-  const shown = active ? (captured ?? "") : value;
+  const cancelSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
+  };
+  const undoSequenceStep = () => {
+    const draft = sequenceRef.current;
+    if (!draft || draft.length === 0) return;
+    const next = draft.slice(0, -1);
+    sequenceRef.current = next;
+    setSequenceDraft(next);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const clearSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = [];
+    setSequenceDraft([]);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const startSequence = () => {
+    if (active || disabled) return;
+    recorder.current = new ShortcutRecorder();
+    ended.current = false;
+    const stored = value
+      .split(/[,，]/)
+      .map((chord) => chord.trim())
+      .filter(Boolean);
+    sequenceRef.current = stored;
+    setSequenceDraft(stored);
+    setCaptured(null);
+    setActive(true);
+  };
+  const sequenceActive = sequenceDraft !== null;
+  const draftShown =
+    sequenceDraft !== null
+      ? [...sequenceDraft, ...(captured ? [captured] : [])]
+      : null;
+  const shown =
+    draftShown !== null
+      ? draftShown.join(", ")
+      : active
+        ? (captured ?? "")
+        : value;
   return (
     <div className="wheel-capture-field">
       <input
-        ref={manualInput}
+        ref={inputRef}
         id={id}
         className="input wheel-shortcut-input"
         type="text"
-        readOnly={manual === null}
-        value={manual ?? shown}
+        readOnly
+        value={shown}
         disabled={disabled}
-        aria-invalid={manualInvalid || undefined}
         data-capturing={active || undefined}
         spellCheck={false}
         autoComplete="off"
-        title={
-          manual !== null
-            ? tx(
-                language,
-                "输入按顺序按下的快捷键，用逗号分隔，例如 6, Enter；Enter 确认，Esc 取消",
-                "Type shortcuts in order, separated by commas, e.g. 6, Enter; Enter applies, Esc cancels",
-              )
-            : tx(
-                language,
-                "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发。要顺序按多个键，请使用右侧的“多键”按钮",
-                "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing. For a sequence, use the “Sequence” button",
-              )
-        }
+        title={tx(
+          language,
+          sequenceActive
+            ? "依次按下快捷键，Enter 也会记录为一步；点“完成”保存，点“取消”放弃"
+            : "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发。要顺序按多个键，请使用右侧的“多键”按钮",
+          sequenceActive
+            ? "Press shortcuts one after another; Enter is recorded as a step too. Click Finish to save or Cancel to discard."
+            : "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing. For a sequence, use the “Sequence” button",
+        )}
         placeholder={
-          manual !== null
-            ? tx(language, "例如 6, Enter", "e.g. 6, Enter")
+          sequenceActive
+            ? tx(language, "请依次按下快捷键…", "Press shortcuts in order…")
             : active
               ? tx(language, "请按下快捷键…", "Press a shortcut…")
               : tx(language, "点击后按下快捷键", "Click to record a shortcut")
         }
-        onClick={start}
-        onChange={(event) => {
-          if (manual !== null) {
-            setManual(event.target.value);
-            setManualInvalid(false);
-          }
+        onClick={() => {
+          if (!active) start();
         }}
         onBlur={() => {
-          if (manual !== null) commitManual();
+          if (active && sequenceRef.current !== null) cancelSequence();
           else end();
         }}
         onKeyDown={(event) => {
-          if (manual !== null) {
-            event.stopPropagation();
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commitManual();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              setManual(null);
-              setManualInvalid(false);
-            }
-            return;
-          }
           if (!active) {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
@@ -589,29 +634,26 @@ function ShortcutField({
           event.stopPropagation();
         }}
       />
-      {manual === null && !active && !disabled && (
+      {!active && !disabled && (
         <button
           type="button"
           className="wheel-capture-sequence"
           aria-label={tx(
             language,
-            "输入顺序快捷键",
-            "Enter a shortcut sequence",
+            "按顺序录制多个快捷键",
+            "Record a shortcut sequence",
           )}
           title={tx(
             language,
-            "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
-            "Enter several shortcuts in order, separated by commas, e.g. 6, Enter",
+            "按顺序录制多个快捷键；Enter 也会作为一步记录",
+            "Record several shortcuts in order; Enter is recorded as a step too",
           )}
-          onClick={() => {
-            setManualInvalid(false);
-            setManual(value);
-          }}
+          onClick={startSequence}
         >
           {tx(language, "多键", "Seq")}
         </button>
       )}
-      {!!value && !active && !disabled && manual === null && (
+      {!!value && !active && !disabled && (
         <button
           type="button"
           className="wheel-capture-clear"
@@ -621,6 +663,44 @@ function ShortcutField({
         >
           ×
         </button>
+      )}
+      {sequenceActive && (
+        <div className="wheel-sequence-actions">
+          <button
+            type="button"
+            className="wheel-sequence-action"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={undoSequenceStep}
+            disabled={(sequenceDraft?.length ?? 0) === 0}
+          >
+            {tx(language, "撤销", "Undo")}
+          </button>
+          <button
+            type="button"
+            className="wheel-sequence-action"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={clearSequence}
+            disabled={(sequenceDraft?.length ?? 0) === 0}
+          >
+            {tx(language, "清空", "Clear")}
+          </button>
+          <button
+            type="button"
+            className="wheel-sequence-action"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={finishSequence}
+          >
+            {tx(language, "完成", "Finish")}
+          </button>
+          <button
+            type="button"
+            className="wheel-sequence-action"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={cancelSequence}
+          >
+            {tx(language, "取消", "Cancel")}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1191,7 +1271,7 @@ export function WheelWorkspace({
                     <label htmlFor={`wheel-${stick}-${activeDir}`}>
                       {tx(language, "快捷键", "Shortcut")}
                     </label>
-                    <ShortcutField
+                    <WheelShortcutField
                       key={`shortcut-${stick}-${activeDir}`}
                       id={`wheel-${stick}-${activeDir}`}
                       value={wheelShortcut(draft, stick, activeDir)}

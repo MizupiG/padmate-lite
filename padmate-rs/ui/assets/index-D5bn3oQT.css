@@ -2136,29 +2136,14 @@
   color: var(--text-4);
   font-size: 12.5px;
 }
-.drawer-sequence-input {
-  flex: 1;
+.drawer-capture-sequence {
+  flex: 1 1 auto;
   min-width: 0;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 8px;
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: text;
-}
-.drawer-sequence-input::placeholder {
-  color: var(--text-4);
-}
-.drawer-sequence-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(76, 194, 255, 0.16);
-}
-.drawer-sequence-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  min-height: 32px;
 }
 .btn-ghost.drawer-sequence-btn {
   height: 36px;
@@ -2177,7 +2162,9 @@
    chord. */
 .drawer-capture-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }
@@ -3448,15 +3435,12 @@
 .wheel-capture-field {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
 }
 .wheel-capture-field .wheel-shortcut-input {
   width: 100%;
   padding-right: 68px;
   cursor: pointer;
-}
-.wheel-capture-field .wheel-shortcut-input:not(:read-only) {
-  padding-right: 12px;
-  cursor: text;
 }
 .wheel-shortcut-input[data-capturing="true"] {
   border-color: var(--accent, #9a8cff);
@@ -3503,12 +3487,42 @@
   color: var(--text-1);
   background: var(--bg-hover, rgba(255, 255, 255, 0.06));
 }
-.wheel-shortcut-input[aria-invalid="true"] {
-  border-color: var(--red, rgba(255, 138, 128, 0.6));
-}
 .wheel-shortcut-input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.wheel-sequence-actions {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+.wheel-sequence-action {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  background: var(--bg-2, rgba(255, 255, 255, 0.04));
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wheel-sequence-action:hover:not(:disabled) {
+  color: var(--text-1);
+  border-color: var(--accent, #9a8cff);
+  background: var(--bg-hover, rgba(255, 255, 255, 0.06));
+}
+.wheel-sequence-action:focus-visible {
+  outline: 2px solid var(--accent, #9a8cff);
+  outline-offset: 1px;
+}
+.wheel-sequence-action:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 /* Profiles page: profile cards with the icons
    of their apps, the fixed default first, and the library dialogs. Colors

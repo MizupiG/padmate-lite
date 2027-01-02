@@ -1,4 +1,4 @@
-import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as stepsAction, ap as effectiveKeysMode, aq as maxSteps, ar as settleShortcut, as as missingMacroText, at as movedStep, au as isReservedShortcut, av as newStep, aw as normaliseChord, ax as registrationsFor, ay as axisPosition, az as usesOnlyBase, aA as bindingMaps, aB as withoutMinRate, aC as isStickPress, aD as withoutOrphanLabels, aE as isIgnoredControl, aF as BASE_LAYER, aG as inheritedChips, aH as controllerChips, aI as calloutFor, aJ as bindingKey, aK as usesHighFunctionKey, aL as keyText, aM as isHoldAction, aN as clientExports } from "./control-names-9rTe5Hq-.js";
+import { R as React, j as jsxRuntimeExports, r as reactExports, w as withNewFunctionSet, d as diagnosticSet, s as swapView, c as canonicalControl, a as stableStringify, b as defaultFunctionKey, e as editorError, l as layerUsage, f as savedForm, P as PROFILE_SCHEMA_VERSION, g as chordKeys, h as actionText, m as macroName, i as analogControlPart, k as rawKeyName, n as shortText, o as gestures, p as gestureName, q as defaultOverlayPrefs, t as overlayOpacityFrom, u as defaultPadFunctionKey, v as controllerLabels, x as familyName, K as Keycaps, y as functionKeyControl, z as resolveTiming, A as maxMacros, B as maxMacroName, C as checkMacroFile, D as sameMacroName, E as listControlName, F as stickDeflection, G as overlayOpacityMin, H as overlayOpacityMax, I as overlayOpacityStep, J as padHasFunctionKey, L as functionKeyLabel, M as bindingAt, N as setBinding, O as requireReactDom, Q as padHasControl, S as controlStrength, T as stickActiveThreshold, U as calloutOf, V as stickPress, W as isFunctionKey, X as functionKeyChip, Y as triggerValue, Z as stickPush$1, _ as stickMapped, $ as relatedKeys, a0 as baseBinding, a1 as hasDepth, a2 as setBaseBinding, a3 as usedGestures, a4 as functionSetId, a5 as isModifierOnly, a6 as chordModifiers, a7 as modifierOrder, a8 as stepKind, a9 as waitRange, aa as bindingDelays, ab as isPrecisionAction, ac as isEmptyStep, ad as mappings, ae as isFileOnlyAction, af as usesHoldTiming, ag as usesMultiTapTiming, ah as mappingGesture, ai as tapGestureFor, aj as jumpPercent, ak as profileName$1, al as settleTap, am as hasTextStep, an as actionSteps, ao as stepsAction, ap as effectiveKeysMode, aq as maxSteps, ar as settleShortcut, as as missingMacroText, at as movedStep, au as isReservedShortcut, av as newStep, aw as registrationsFor, ax as axisPosition, ay as usesOnlyBase, az as bindingMaps, aA as withoutMinRate, aB as isStickPress, aC as withoutOrphanLabels, aD as isIgnoredControl, aE as BASE_LAYER, aF as inheritedChips, aG as controllerChips, aH as calloutFor, aI as bindingKey, aJ as usesHighFunctionKey, aK as keyText, aL as normaliseChord, aM as isHoldAction, aN as clientExports } from "./control-names-Bzzro_v-.js";
 const createStoreImpl = (createState) => {
   let state;
   const listeners2 = /* @__PURE__ */ new Set();
@@ -49826,6 +49826,7 @@ function captureEndNote(reason, language, elapsedMs = Number.POSITIVE_INFINITY) 
     case "blur":
     case "stopped":
     case "replaced":
+    case "escapeHeld":
       return "";
     case "timeout":
       return limit;
@@ -49846,7 +49847,7 @@ function captureStartNote(message2, language) {
   if (code === "stopped" || code === "replaced") return "";
   return unavailableNote(code, language);
 }
-function ShortcutField$1({
+function ShortcutField({
   value,
   onChange,
   language,
@@ -49864,30 +49865,45 @@ function ShortcutField$1({
   const [active, setActive] = reactExports.useState(false);
   const [error2, setError] = reactExports.useState("");
   const [captured, setCaptured] = reactExports.useState(null);
-  const [manual, setManual] = reactExports.useState(null);
-  const manualOpen = manual !== null;
-  const manualRef = reactExports.useRef(null);
+  const [sequenceDraft, setSequenceDraft] = reactExports.useState(null);
+  const sequenceRef = reactExports.useRef(null);
+  const finishButton = reactExports.useRef(null);
   const recorder = reactExports.useRef(new ShortcutRecorder());
   const ended = reactExports.useRef(true);
   const hold = reactExports.useRef(void 0);
   const heldAfter = reactExports.useRef(false);
+  const stored = typeof value === "string" ? value.split(/[,，]/).map((chord) => chord.trim()).filter(Boolean) : value.filter(Boolean);
   const clearHold = reactExports.useCallback(() => {
     if (hold.current === void 0) return;
     clearTimeout(hold.current);
     hold.current = void 0;
   }, []);
-  reactExports.useEffect(() => {
-    if (!manualOpen) return;
-    manualRef.current?.focus();
-    manualRef.current?.select();
-  }, [manualOpen]);
   const latest = reactExports.useRef({ value, onChange, physical, language });
+  const latestSequenceChange = reactExports.useRef(onSequenceChange);
   latest.current = { value, onChange, physical, language };
+  latestSequenceChange.current = onSequenceChange;
   const apply = reactExports.useCallback(
     (step) => {
       if (ended.current) return;
       if (!step.done) {
         setCaptured(step.shown);
+        return;
+      }
+      const draft = sequenceRef.current;
+      if (draft !== null) {
+        clearHold();
+        setCaptured(null);
+        if (step.chord === null) {
+          sequenceRef.current = null;
+          setSequenceDraft(null);
+          ended.current = true;
+          setActive(false);
+          return;
+        }
+        const next = [...draft, step.chord];
+        sequenceRef.current = next;
+        setSequenceDraft(next);
+        recorder.current = new ShortcutRecorder();
         return;
       }
       ended.current = true;
@@ -49938,7 +49954,9 @@ function ShortcutField$1({
             Date.now() - startedAt
           )
         );
-        apply(recorder.current.end());
+        apply(
+          sequenceRef.current !== null || event.reason === "escapeHeld" ? recorder.current.cancel() : recorder.current.end()
+        );
         setActive(false);
       }
     };
@@ -49968,6 +49986,8 @@ function ShortcutField$1({
     if (!active) return;
     const press = (event) => {
       if (ended.current || event.detail > 1) return;
+      if (sequenceRef.current !== null && event.target?.closest("[data-sequence-control]"))
+        return;
       const key = mouseButtonKeys[event.button];
       if (!key) return;
       event.preventDefault();
@@ -49976,6 +49996,8 @@ function ShortcutField$1({
       apply(recorder.current.mouse(key, heldModifiers(event)));
     };
     const turn = (event) => {
+      if (sequenceRef.current !== null && event.target?.closest("[data-sequence-control]"))
+        return;
       event.preventDefault();
       event.stopPropagation();
       const key = wheelKey(event);
@@ -49999,15 +50021,26 @@ function ShortcutField$1({
   }, [active, clearHold]);
   reactExports.useEffect(() => active ? holdCapture() : void 0, [active]);
   reactExports.useEffect(() => clearHold, [clearHold]);
+  reactExports.useEffect(() => {
+    if (active && sequenceRef.current !== null) finishButton.current?.focus();
+  }, [active]);
+  const sequenceActive = sequenceDraft !== null;
   const shown = captured ?? value;
-  const reserved = isReservedShortcut(shown);
-  const hasKeys2 = chordKeys(shown).length > 0;
+  const displayed = sequenceActive ? sequenceDraft : shown;
+  const reserved = (Array.isArray(displayed) ? displayed : [displayed]).some(
+    isReservedShortcut
+  );
+  const hasKeys2 = (Array.isArray(displayed) ? displayed : [displayed]).some(
+    (chord) => chordKeys(chord).length > 0
+  );
   const start = () => {
-    if (active || manualOpen || button.current?.matches(":disabled")) return;
+    if (active || button.current?.matches(":disabled")) return;
     setError("");
     heldAfter.current = false;
     recorder.current = new ShortcutRecorder();
     ended.current = false;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
     setActive(true);
     button.current?.focus();
   };
@@ -50020,36 +50053,63 @@ function ShortcutField$1({
     onChange("");
     button.current?.focus();
   };
-  const cancelManual = () => {
+  const finishSequence = () => {
+    const draft = sequenceRef.current;
+    if (draft === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
     setError("");
-    setManual(null);
+    const current = latest.current.value;
+    if (draft.length === 0) {
+      if (current !== "") latest.current.onChange("");
+      return;
+    }
+    if (draft.length === 1) {
+      if (draft[0] !== current) latest.current.onChange(draft[0]);
+      return;
+    }
+    latestSequenceChange.current?.(draft);
   };
-  const commitManual = () => {
-    if (manual === null) return;
-    const steps = manual.split(/[,，]/).map((step) => step.trim()).filter(Boolean);
-    const normalised = steps.map(normaliseChord);
-    if (normalised.some((chord) => chord === null)) {
-      setError(
-        t(
-          "快捷键格式不正确。用 + 连接同时按下的键，用逗号分隔先后顺序。",
-          "Shortcut not recognised. Join keys pressed together with + and separate steps with commas."
-        )
-      );
-      return;
-    }
-    const chords2 = normalised;
+  const cancelSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
     setError("");
-    setManual(null);
-    if (chords2.length === 0) {
-      if (latest.current.value !== "") latest.current.onChange("");
-      return;
-    }
-    if (chords2.length === 1) {
-      if (chords2[0] !== latest.current.value)
-        latest.current.onChange(chords2[0]);
-      return;
-    }
-    onSequenceChange?.(chords2);
+  };
+  const undoSequenceStep = () => {
+    const draft = sequenceRef.current;
+    if (!draft || draft.length === 0) return;
+    const next = draft.slice(0, -1);
+    sequenceRef.current = next;
+    setSequenceDraft(next);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const clearSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = [];
+    setSequenceDraft([]);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const startSequence = () => {
+    if (active || button.current?.matches(":disabled")) return;
+    setError("");
+    heldAfter.current = false;
+    recorder.current = new ShortcutRecorder();
+    ended.current = false;
+    sequenceRef.current = [...stored];
+    setSequenceDraft([...stored]);
+    setCaptured(null);
+    setActive(true);
   };
   const swallow = (event) => {
     if (!active) {
@@ -50078,7 +50138,21 @@ function ShortcutField$1({
       apply(recorder.current.modifiersReleased());
   };
   const captureLabel = active ? t("录入中…", "Recording…") : variant === "full" ? t("录入快捷键", "Capture shortcut") : t(`录入${label}`, `Capture ${label.toLowerCase()}`);
-  const keys = active && !hasKeys2 ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-wait", children: t("请按下快捷键…", "Press a shortcut…") }) : hasKeys2 ? /* @__PURE__ */ jsxRuntimeExports.jsx(Keycaps, { keys: shown, large: variant === "full", language }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-empty", children: variant === "full" ? t("未设置快捷键", "No shortcut yet") : t("未设置", "Not set") });
+  const draftShown = sequenceActive && sequenceDraft !== null ? [...sequenceDraft, ...captured ? [captured] : []] : null;
+  const keys = draftShown !== null ? /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "drawer-capture-sequence", children: [
+    draftShown.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx(
+      Keycaps,
+      {
+        keys: draftShown,
+        large: variant === "full",
+        language
+      }
+    ),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-wait", children: draftShown.length > 0 ? t(
+      "继续按键，Enter 也会记录为一步…",
+      "Keep pressing keys; Enter is recorded as a step too…"
+    ) : t("请依次按下快捷键…", "Press the shortcuts in order…") })
+  ] }) : active && !hasKeys2 ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-wait", children: t("请按下快捷键…", "Press a shortcut…") }) : hasKeys2 ? /* @__PURE__ */ jsxRuntimeExports.jsx(Keycaps, { keys: shown, large: variant === "full", language }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-empty", children: variant === "full" ? t("未设置快捷键", "No shortcut yet") : t("未设置", "Not set") });
   return (
     // biome-ignore lint/a11y/useSemanticElements: buttons around one value, not a form section
     /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -50091,13 +50165,13 @@ function ShortcutField$1({
         "data-active": active,
         "data-step": stepIndex,
         "data-kind": variant === "step" ? "keys" : void 0,
-        "data-keys": shown,
+        "data-keys": Array.isArray(shown) ? shown.join(", ") : shown,
         onKeyDown: swallow,
         onKeyUp: swallow,
         onBlur: (event) => {
           const leaving = !field.current?.contains(event.relatedTarget);
           if (leaving) {
-            if (manualOpen) commitManual();
+            if (active && sequenceRef.current !== null) cancelSequence();
             else if (active) apply(recorder.current.end());
             heldAfter.current = false;
           }
@@ -50107,35 +50181,8 @@ function ShortcutField$1({
             // biome-ignore lint/a11y/noStaticElementInteractions: the click starts the capture like the button inside, which is the keyboard's way in
             // biome-ignore lint/a11y/useKeyWithClickEvents: same
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "drawer-capture", onClick: startFromField, children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-keys", children: manualOpen ? /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "input",
-                {
-                  ref: manualRef,
-                  type: "text",
-                  className: "drawer-sequence-input",
-                  value: manual,
-                  placeholder: t("例如 6, Enter", "e.g. 6, Enter"),
-                  "aria-label": t("输入顺序快捷键", "Enter sequential shortcut"),
-                  spellCheck: false,
-                  autoComplete: "off",
-                  onChange: (event) => {
-                    setManual(event.target.value);
-                    if (error2) setError("");
-                  },
-                  onKeyDown: (event) => {
-                    event.stopPropagation();
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      commitManual();
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      cancelManual();
-                    }
-                  },
-                  onKeyUp: (event) => event.stopPropagation()
-                }
-              ) : keys }),
-              hasKeys2 && !active && !manualOpen && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-keys", children: keys }),
+              hasKeys2 && !active && /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "button",
                 {
                   type: "button",
@@ -50146,20 +50193,77 @@ function ShortcutField$1({
                   children: /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "close", size: 14 })
                 }
               ),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "drawer-capture-actions", children: [
-                allowSequence && !active && !manualOpen && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-capture-actions", children: sequenceActive ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn-ghost drawer-sequence-btn",
+                    "data-sequence-control": true,
+                    disabled: !sequenceDraft || sequenceDraft.length === 0,
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      undoSequenceStep();
+                      finishButton.current?.focus();
+                    },
+                    children: t("撤销", "Undo")
+                  }
+                ),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn-ghost drawer-sequence-btn",
+                    "data-sequence-control": true,
+                    disabled: !sequenceDraft || sequenceDraft.length === 0,
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      clearSequence();
+                      finishButton.current?.focus();
+                    },
+                    children: t("清空", "Clear")
+                  }
+                ),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    ref: finishButton,
+                    type: "button",
+                    className: "btn drawer-capture-btn",
+                    "data-sequence-control": true,
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      finishSequence();
+                    },
+                    children: t("完成", "Finish")
+                  }
+                ),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn-ghost drawer-sequence-btn",
+                    "data-sequence-control": true,
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      cancelSequence();
+                    },
+                    children: t("取消", "Cancel")
+                  }
+                )
+              ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+                allowSequence && !active && /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
                   {
                     type: "button",
                     className: "btn-ghost drawer-sequence-btn",
                     title: t(
-                      "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
-                      "Enter several shortcuts in order, separated by commas (e.g. 6, Enter)"
+                      "按顺序录制多个快捷键；按 Enter 也会记录为一步",
+                      "Record several shortcuts in order; Enter is recorded as a step too"
                     ),
                     onClick: (event) => {
                       event.stopPropagation();
-                      setError("");
-                      setManual(value);
+                      startSequence();
                     },
                     children: t("多键", "Sequence")
                   }
@@ -50170,14 +50274,13 @@ function ShortcutField$1({
                     ref: button,
                     type: "button",
                     className: "btn drawer-capture-btn",
-                    disabled: manualOpen,
                     children: [
                       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-rec-dot", "aria-hidden": "true" }),
                       captureLabel
                     ]
                   }
                 )
-              ] })
+              ] }) })
             ] })
           ) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "drawer-step-row", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "drawer-step-label", "aria-hidden": "true", children: kindLabel ?? label }),
@@ -50216,8 +50319,8 @@ function ShortcutField$1({
           active && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "drawer-hint", role: "status", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { name: "info", size: 14, stroke: 2 }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: t(
-              "请按下快捷键，也可以点一下鼠标或滚一格滚轮。按住 Esc 1 秒取消。",
-              "Press a shortcut, click the mouse or turn the wheel. Hold Esc for 1 second to cancel."
+              sequenceActive ? "依次按下快捷键，Enter 也会记录为一步。点“完成”保存，按住 Esc 1 秒取消。" : "请按下快捷键，也可以点一下鼠标或滚一格滚轮。按住 Esc 1 秒取消。",
+              sequenceActive ? "Press the shortcuts in order; Enter is recorded as a step too. Click Finish to save, or hold Esc for 1 second to cancel." : "Press a shortcut, click the mouse or turn the wheel. Hold Esc for 1 second to cancel."
             ) })
           ] }),
           reserved && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "drawer-warning", "data-testid": "reserved-warning", children: [
@@ -50316,7 +50419,7 @@ function KeysFields({
             `${reshuffles}:${index}`
           );
         return /* @__PURE__ */ jsxRuntimeExports.jsx(
-          ShortcutField$1,
+          ShortcutField,
           {
             variant: "step",
             label,
@@ -50334,7 +50437,7 @@ function KeysFields({
       })
     ] }) : keys && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(
-        ShortcutField$1,
+        ShortcutField,
         {
           variant: "full",
           label: t("快捷键", "Shortcut"),
@@ -50427,7 +50530,7 @@ function SingleShortcutField({
       "The profile file sets something else here. Capturing a shortcut replaces it."
     ) }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
-      ShortcutField$1,
+      ShortcutField,
       {
         variant: "full",
         label: t("快捷键", "Shortcut"),
@@ -54405,7 +54508,7 @@ function RadialPositionSettings({
     ] })
   ] });
 }
-function ShortcutField({
+function WheelShortcutField({
   id,
   value,
   disabled,
@@ -54414,9 +54517,9 @@ function ShortcutField({
 }) {
   const [active, setActive] = reactExports.useState(false);
   const [captured, setCaptured] = reactExports.useState(null);
-  const [manual, setManual] = reactExports.useState(null);
-  const [manualInvalid, setManualInvalid] = reactExports.useState(false);
-  const manualInput = reactExports.useRef(null);
+  const [sequenceDraft, setSequenceDraft] = reactExports.useState(null);
+  const inputRef = reactExports.useRef(null);
+  const sequenceRef = reactExports.useRef(null);
   const recorder = reactExports.useRef(new ShortcutRecorder());
   const ended = reactExports.useRef(true);
   const hold = reactExports.useRef(void 0);
@@ -54427,14 +54530,28 @@ function ShortcutField({
     clearTimeout(hold.current);
     hold.current = void 0;
   }, []);
-  reactExports.useEffect(() => {
-    if (manual !== null) manualInput.current?.focus();
-  }, [manual]);
   const apply = reactExports.useCallback(
     (step) => {
       if (ended.current) return;
       if (!step.done) {
         setCaptured(step.shown);
+        return;
+      }
+      const draft = sequenceRef.current;
+      if (draft !== null) {
+        clearHold();
+        setCaptured(null);
+        if (step.chord === null) {
+          sequenceRef.current = null;
+          setSequenceDraft(null);
+          ended.current = true;
+          setActive(false);
+          return;
+        }
+        const next = [...draft, step.chord];
+        sequenceRef.current = next;
+        setSequenceDraft(next);
+        recorder.current = new ShortcutRecorder();
         return;
       }
       ended.current = true;
@@ -54468,7 +54585,9 @@ function ShortcutField({
         );
       }
       if (!event.active) {
-        apply(recorder.current.end());
+        apply(
+          sequenceRef.current !== null || event.reason === "escapeHeld" ? recorder.current.cancel() : recorder.current.end()
+        );
         setActive(false);
       }
     };
@@ -54508,10 +54627,15 @@ function ShortcutField({
     return () => window.removeEventListener("keyup", up, true);
   }, [active, apply, clearHold]);
   reactExports.useEffect(() => clearHold, [clearHold]);
+  reactExports.useEffect(() => {
+    if (active && sequenceRef.current !== null) inputRef.current?.focus();
+  }, [active]);
   const start = () => {
-    if (active || disabled || manual !== null) return;
+    if (active || disabled) return;
     recorder.current = new ShortcutRecorder();
     ended.current = false;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
     setCaptured(null);
     setActive(true);
   };
@@ -54525,69 +54649,84 @@ function ShortcutField({
     apply(recorder.current.end());
     setActive(false);
   };
-  const commitManual = () => {
-    if (manual === null) return;
-    const steps = manual.split(/[,，]/).map((step) => step.trim()).filter(Boolean);
-    const normalised = steps.map(normaliseChord);
-    if (normalised.some((chord) => chord === null)) {
-      setManualInvalid(true);
-      return;
-    }
-    setManual(null);
-    setManualInvalid(false);
-    const next = normalised.join(", ");
+  const finishSequence = () => {
+    const draft = sequenceRef.current;
+    if (draft === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
+    const next = draft.join(", ");
     if (next !== value) onCommit(next);
   };
-  const shown = active ? captured ?? "" : value;
+  const cancelSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = null;
+    setSequenceDraft(null);
+    ended.current = true;
+    clearHold();
+    setCaptured(null);
+    setActive(false);
+  };
+  const undoSequenceStep = () => {
+    const draft = sequenceRef.current;
+    if (!draft || draft.length === 0) return;
+    const next = draft.slice(0, -1);
+    sequenceRef.current = next;
+    setSequenceDraft(next);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const clearSequence = () => {
+    if (sequenceRef.current === null) return;
+    sequenceRef.current = [];
+    setSequenceDraft([]);
+    setCaptured(null);
+    recorder.current = new ShortcutRecorder();
+  };
+  const startSequence = () => {
+    if (active || disabled) return;
+    recorder.current = new ShortcutRecorder();
+    ended.current = false;
+    const stored = value.split(/[,，]/).map((chord) => chord.trim()).filter(Boolean);
+    sequenceRef.current = stored;
+    setSequenceDraft(stored);
+    setCaptured(null);
+    setActive(true);
+  };
+  const sequenceActive = sequenceDraft !== null;
+  const draftShown = sequenceDraft !== null ? [...sequenceDraft, ...captured ? [captured] : []] : null;
+  const shown = draftShown !== null ? draftShown.join(", ") : active ? captured ?? "" : value;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-capture-field", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       "input",
       {
-        ref: manualInput,
+        ref: inputRef,
         id,
         className: "input wheel-shortcut-input",
         type: "text",
-        readOnly: manual === null,
-        value: manual ?? shown,
+        readOnly: true,
+        value: shown,
         disabled,
-        "aria-invalid": manualInvalid || void 0,
         "data-capturing": active || void 0,
         spellCheck: false,
         autoComplete: "off",
-        title: manual !== null ? tx$5(
+        title: tx$5(
           language,
-          "输入按顺序按下的快捷键，用逗号分隔，例如 6, Enter；Enter 确认，Esc 取消",
-          "Type shortcuts in order, separated by commas, e.g. 6, Enter; Enter applies, Esc cancels"
-        ) : tx$5(
-          language,
-          "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发。要顺序按多个键，请使用右侧的“多键”按钮",
-          "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing. For a sequence, use the “Sequence” button"
+          sequenceActive ? "依次按下快捷键，Enter 也会记录为一步；点“完成”保存，点“取消”放弃" : "点击后按下快捷键，例如 Ctrl+Z、Space、F13；留空表示这个方向不触发。要顺序按多个键，请使用右侧的“多键”按钮",
+          sequenceActive ? "Press shortcuts one after another; Enter is recorded as a step too. Click Finish to save or Cancel to discard." : "Click, then press a shortcut such as Ctrl+Z, Space or F13; empty means nothing. For a sequence, use the “Sequence” button"
         ),
-        placeholder: manual !== null ? tx$5(language, "例如 6, Enter", "e.g. 6, Enter") : active ? tx$5(language, "请按下快捷键…", "Press a shortcut…") : tx$5(language, "点击后按下快捷键", "Click to record a shortcut"),
-        onClick: start,
-        onChange: (event) => {
-          if (manual !== null) {
-            setManual(event.target.value);
-            setManualInvalid(false);
-          }
+        placeholder: sequenceActive ? tx$5(language, "请依次按下快捷键…", "Press shortcuts in order…") : active ? tx$5(language, "请按下快捷键…", "Press a shortcut…") : tx$5(language, "点击后按下快捷键", "Click to record a shortcut"),
+        onClick: () => {
+          if (!active) start();
         },
         onBlur: () => {
-          if (manual !== null) commitManual();
+          if (active && sequenceRef.current !== null) cancelSequence();
           else end();
         },
         onKeyDown: (event) => {
-          if (manual !== null) {
-            event.stopPropagation();
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commitManual();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              setManual(null);
-              setManualInvalid(false);
-            }
-            return;
-          }
           if (!active) {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
@@ -54612,29 +54751,26 @@ function ShortcutField({
         }
       }
     ),
-    manual === null && !active && !disabled && /* @__PURE__ */ jsxRuntimeExports.jsx(
+    !active && !disabled && /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
       {
         type: "button",
         className: "wheel-capture-sequence",
         "aria-label": tx$5(
           language,
-          "输入顺序快捷键",
-          "Enter a shortcut sequence"
+          "按顺序录制多个快捷键",
+          "Record a shortcut sequence"
         ),
         title: tx$5(
           language,
-          "按顺序输入多个快捷键，用逗号分隔，例如 6, Enter",
-          "Enter several shortcuts in order, separated by commas, e.g. 6, Enter"
+          "按顺序录制多个快捷键；Enter 也会作为一步记录",
+          "Record several shortcuts in order; Enter is recorded as a step too"
         ),
-        onClick: () => {
-          setManualInvalid(false);
-          setManual(value);
-        },
+        onClick: startSequence,
         children: tx$5(language, "多键", "Seq")
       }
     ),
-    !!value && !active && !disabled && manual === null && /* @__PURE__ */ jsxRuntimeExports.jsx(
+    !!value && !active && !disabled && /* @__PURE__ */ jsxRuntimeExports.jsx(
       "button",
       {
         type: "button",
@@ -54644,7 +54780,51 @@ function ShortcutField({
         onClick: () => onCommit(""),
         children: "×"
       }
-    )
+    ),
+    sequenceActive && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-sequence-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          className: "wheel-sequence-action",
+          onMouseDown: (event) => event.preventDefault(),
+          onClick: undoSequenceStep,
+          disabled: (sequenceDraft?.length ?? 0) === 0,
+          children: tx$5(language, "撤销", "Undo")
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          className: "wheel-sequence-action",
+          onMouseDown: (event) => event.preventDefault(),
+          onClick: clearSequence,
+          disabled: (sequenceDraft?.length ?? 0) === 0,
+          children: tx$5(language, "清空", "Clear")
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          className: "wheel-sequence-action",
+          onMouseDown: (event) => event.preventDefault(),
+          onClick: finishSequence,
+          children: tx$5(language, "完成", "Finish")
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "button",
+        {
+          type: "button",
+          className: "wheel-sequence-action",
+          onMouseDown: (event) => event.preventDefault(),
+          onClick: cancelSequence,
+          children: tx$5(language, "取消", "Cancel")
+        }
+      )
+    ] })
   ] });
 }
 function NameField({
@@ -55113,7 +55293,7 @@ function WheelWorkspace({
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "wheel-dir-field", children: [
                       /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: `wheel-${stick}-${activeDir}`, children: tx$5(language, "快捷键", "Shortcut") }),
                       /* @__PURE__ */ jsxRuntimeExports.jsx(
-                        ShortcutField,
+                        WheelShortcutField,
                         {
                           id: `wheel-${stick}-${activeDir}`,
                           value: wheelShortcut(draft, stick, activeDir),
